@@ -1,0 +1,112 @@
+import { formatMoney } from '../../engine/answers';
+import { game, useApp } from '../store';
+import { useAsync } from '../hooks';
+
+export function Jobs() {
+  const { profileId, go, notify } = useApp();
+  const pid = profileId!;
+  const { data } = useAsync(async () => ({ board: await game.careerBoard(pid), settings: await game.settings(), active: await game.activeRun(pid) }), [pid]);
+  if (!data) return null;
+  const pay = data.settings.economy.payTable;
+  const sorted = [...data.board].sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || Number(b.suggested) - Number(a.suggested));
+
+  const start = async (careerId: string) => {
+    if (data.active && data.active.kind !== 'placement' && data.active.careerId !== careerId) {
+      notify('Finish your current shift first.');
+      go({ name: 'run', runId: data.active.id });
+      return;
+    }
+    const run = await game.startShift(pid, careerId);
+    go({ name: 'run', runId: run.id });
+  };
+
+  return (
+    <div className="stack">
+      <h1>💼 Job board</h1>
+      <p className="muted">Pick a job for a 15-task shift. Switch jobs any time for easier or harder work.</p>
+      <div className="grid">
+        {sorted.map((v) => (
+          <div key={v.career.id} className="card stack" style={{ opacity: v.unlocked ? 1 : 0.85 }} data-testid={`career-${v.career.id}`}>
+            <div className="row">
+              <span className="big-emoji">{v.career.emoji}</span>
+              <div>
+                <h3 style={{ margin: 0 }}>{v.career.name}</h3>
+                <div className="small muted">{v.career.blurb}</div>
+              </div>
+            </div>
+            <div className="row">
+              {v.unlocked ? <span className="pill good">{v.career.ranks[v.rank].name}</span> : <span className="pill">🔒 Locked</span>}
+              {v.suggested && <span className="pill accent">⭐ Suggested for you</span>}
+              {v.reviewRate && <span className="pill">Mastered: review pay</span>}
+            </div>
+            <table className="data">
+              <tbody>
+                {v.career.ranks.map((r, i) => (
+                  <tr key={r.name} style={{ fontWeight: i === v.rank ? 800 : 400 }}>
+                    <td>{i === v.rank ? '▶ ' : ''}{r.name.split(' ')[0]}</td>
+                    <td>{formatMoney(pay[i])}/shift</td>
+                    <td className="muted small">{r.flavour}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!v.unlocked && (
+              <div className="stack">
+                {v.checklist.map((c) => (
+                  <div key={c.skillId} className="check">
+                    <span className={`mark ${c.met ? 'ok' : 'no'}`}>{c.met ? '✔' : '✗'}</span>
+                    <span>{c.reason}{!c.assessed && <span className="muted"> (not assessed yet)</span>}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {v.unlocked && v.nextRank && (
+              <div className="stack">
+                <div className="small"><strong>Next: {v.nextRank.name}</strong></div>
+                {v.nextRank.skills.map((s) => (
+                  <div key={s.skillId} className="check">
+                    <span className={`mark ${s.met ? 'ok' : 'no'}`}>{s.met ? '✔' : '○'}</span>
+                    <span>{s.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {v.unlocked && (
+              <button className="btn primary" onClick={() => start(v.career.id)} data-testid={`work-${v.career.id}`}>
+                {data.active?.careerId === v.career.id ? 'Continue shift' : 'Start a shift'}
+              </button>
+            )}
+            {v.unlocked &&
+              v.missions.map((m) => (
+                <button
+                  key={m.id}
+                  className="btn"
+                  disabled={!m.available}
+                  onClick={async () => {
+                    const run = await game.startCareerMission(pid, v.career.id, m.id);
+                    go({ name: 'run', runId: run.id });
+                  }}
+                  title={m.available ? '' : 'Unlocks at Senior rank'}
+                >
+                  {m.emoji} {m.name} · {m.completed ? 'replay (review pay)' : formatMoney(m.payCents)}
+                  {!m.available && ' 🔒 Senior'}
+                </button>
+              ))}
+          </div>
+        ))}
+        {game.pack.capstones.map((c) => (
+          <div key={c.id} className="card stack" style={{ opacity: 0.8 }}>
+            <div className="row">
+              <span className="big-emoji">{c.emoji}</span>
+              <div>
+                <h3 style={{ margin: 0 }}>{c.name}</h3>
+                <div className="small muted">{c.blurb}</div>
+              </div>
+            </div>
+            <span className="pill">🔒 Master every skill to unlock</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

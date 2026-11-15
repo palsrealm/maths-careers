@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Response } from '../../engine/types';
+import { formatAnswer, formatMoney } from '../../engine/answers';
+import type { AnswerResult, CompletionResult } from '../../game/game';
+import type { ShiftRow } from '../../game/db';
+import { game, useApp } from '../store';
+import { useSpeech } from '../hooks';
+import { AnswerInput } from '../components/AnswerInput';
+import { Visual } from '../components/Visual';
+
+export function RunScreen({ runId }: { runId: string }) {
+  const { go, refresh } = useApp();
+  const [run, setRun] = useState<ShiftRow>();
+  const [feedback, setFeedback] = useState<AnswerResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<CompletionResult | null>(null);
+  const shownAt = useRef(performance.now());
+  const readAloud = useRef(false);
+  const pendingNext = useRef<ShiftRow | null>(null);
+  const { speak, speaking, supported, endedAt } = useSpeech();
+
+  useEffect(() => {
+    game.run(runId).then(setRun);
+  }, [runId]);
+
+  const cur = run?.items[run.position];
+  useEffect(() => {
+    shownAt.current = performance.now();
+    readAloud.current = false;
+    endedAt.current = null;
+  }, [cur?.item?.seed, run?.position, endedAt]);
+
+  const finish = useCallback(async () => {
+    setBusy(true);
+    const res = await game.complete(runId);
+    setDone(res);
+    setBusy(false);
+    refresh();
+  }, [runId, refresh]);
+
+  const submit = useCallback(
+    async (r: Response) => {
+      if (!run || busy) return;
+      setBusy(true);
+      const start = readAloud.current && endedAt.current ? endedAt.current : shownAt.current;
+      const ms = Math.max(0, Math.round(performance.now() - start));
+      const res = await game.answer(run.id, r, ms, readAloud.current);
+      const next = await game.run(run.id);
+      setBusy(false);
+      const placement = cur?.slot === 'placement';
+      if (res.correct || placement) {
+        setFeedback({ ...res, explanation: [] });
+        setTimeout(() => {
+          setFeedback(null);
+          setRun(next);
+          if (res.finished) void finish();
+        }, placement ? 500 : 800);
+      } else {
+        setFeedback(res);
+        setRun({ ...next, position: next.position - 1 });
+        pendingNext.current = next;
+      }
+    },
+    [run, busy, cur?.slot, endedAt, finish],
+  );
+  const acknowledge = () => {
+    const next = pendingNext.current;
+    const wasFinished = feedback?.finished;
+    setFeedback(null);
+    if (next) setRun(next);
+    pendingNext.current = null;
+    if (wasFinished) void finish();
+  };
+
+  if (done) return <Completion run={run!} result={done} onHome={() => go({ name: 'home' })} onJobs={() => go({ name: 'jobs' })} />;
+  if (!run || !cur?.item) return <div className="card">Loading…</div>;
+
+  const career = game.pack.careers.find((c) => c.id === run.careerId);
+  const answered = run.items.filter((i) => i.answered).length;
+  const total = run.items.length;
+  const isPlacement = run.kind === 'placement';
+  const title = isPlacement
+    ? `${game.pack.story.guideEmoji} Career guide ${game.pack.story.guideName}`
+    : run.kind === 'shift'
+      ? `${career?.emoji} ${career?.ranks[run.rankIndex].name}`
+      : run.kind === 'careerMission'
+        ? `${career?.missions.find((m) => m.id === run.missionId)?.emoji} ${career?.missions.find((m) => m.id === run.missionId)?.name}`
+        : `${game.pack.lifeMissions.find((m) => m.id === run.missionId)?.emoji} ${game.pack.lifeMissions.find((m) => m.id === run.missionId)?.name}`;
+
+  return (
+    <div className="run">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>{title}</h2>
+        <span className="spacer" />
+        {!isPlacement && <span className="pill primary">{game.slotLabel(cur.slot)}</span>}
+        <span className="pill">{isPlacement ? `Question ${answered + 1}` : `${Math.min(answered + 1, total)} / ${total}`}</span>
+      </div>
+      {!isPlacement && <div className="progress"><div style={{ width: `${(answered / total) * 100}%` }} /></div>}
+      {isPlacement && run.position === 0 && (
+        <div className="card soft">{game.pack.story.guideName}: “Let’s see what you can already do. Some questions are easy and some are hard. Just try your best!”</div>
+      )}
+      {cur.intro && <div className="card soft">{cur.intro}</div>}
+      <div className="card stack">
+        <div className="prompt-wrap">
+          {supported && (
+            <button
+              className="btn"
+              aria-label="Read aloud"
+              onClick={() => {
+                readAloud.current = true;
+                speak(cur.item!.prompt.text);
+              }}
+            >
+              {speaking ? '🔊' : '🔈'}
+            </button>
+          )}
+          <div className="prompt" data-testid="prompt">{cur.item.prompt.text}</div>
+        </div>
+        {cur.item.prompt.visual && (
+          <div className="visual">
+            <Visual v={cur.item.prompt.visual} />
+          </div>
+        )}
+      </div>
+      {feedback ? (
+        <div className={`feedback ${feedback.correct || isPlacement || cur.slot === 'placement' ? 'good' : 'bad'}`} data-testid="feedback">
+          {isPlacement || cur.slot === 'placement' ? (
+            <strong>Thanks! Next one…</strong>
+          ) : feedback.correct ? (
+            <strong>✔ Nice work!</strong>
+          ) : (
+            <>
+              <strong>Not quite. The answer is {formatAnswer(feedback.correctAnswer, cur.item.choices)}.</strong>
+              <ol>{feedback.explanation.map((s, i) => <li key={i}>{s}</li>)}</ol>
+              {feedback.requeued && <p className="small muted">You’ll get another one like this soon.</p>}
+              <button className="btn primary" onClick={acknowledge} data-testid="got-it">Got it</button>
+            </>
+          )}
+        </div>
+      ) : (
+        <AnswerInput item={cur.item} disabled={busy} onSubmit={submit} />
+      )}
+      {(run.kind === 'lifeMission' || run.kind === 'careerMission') && !feedback && (
+        <button
+          className="btn ghost small"
+          onClick={async () => {
+            await game.abandonRun(run.id);
+            refresh();
+            go({ name: run.kind === 'lifeMission' ? 'goals' : 'jobs' });
+          }}
+        >
+          Stop mission{run.kind === 'lifeMission' && run.reservedCents ? ` (get ${formatMoney(run.reservedCents)} back)` : ''}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Completion({ run, result, onHome, onJobs }: { run: ShiftRow; result: CompletionResult; onHome(): void; onJobs(): void }) {
+  const p = result.payslip;
+  const career = game.pack.careers.find((c) => c.id === run.careerId);
+  if (run.kind === 'placement') {
+    return (
+      <div className="card center stack" data-testid="placement-done">
+        <div className="big-emoji">{game.pack.story.guideEmoji}</div>
+        <h2>Thanks! I found some jobs for you.</h2>
+        {result.unlocked.length > 0 && (
+          <p>
+            You can start as:{' '}
+            {result.unlocked.map((id) => game.pack.careers.find((c) => c.id === id)!).map((c) => `${c.emoji} ${c.name}`).join(', ')}
+          </p>
+        )}
+        <p className="muted small">I’ll check your other skills during your first shifts.</p>
+        <button className="btn primary" onClick={onJobs}>See the job board</button>
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      {result.promotions.map((pr) => (
+        <div key={pr.rankName} className="card center" style={{ background: 'var(--accent-soft)' }}>
+          <div className="big-emoji">🎉</div>
+          <h2>Promotion! You are now a {pr.rankName}.</h2>
+          <p>More pay every shift.</p>
+        </div>
+      ))}
+      {result.unlocked.length > 0 && (
+        <div className="card center">
+          <div className="big-emoji">🔓</div>
+          <h3>New job unlocked: {result.unlocked.map((id) => game.pack.careers.find((c) => c.id === id)!.name).join(', ')}</h3>
+        </div>
+      )}
+      {result.purchased && (
+        <div className="card center">
+          <div className="big-emoji">🔑</div>
+          <h2>You bought: {result.purchased}!</h2>
+        </div>
+      )}
+      {p && (
+        <div className="card payslip" data-testid="payslip">
+          <h2>🧾 Payslip</h2>
+          <p className="muted">{career?.emoji} {run.kind === 'shift' ? career?.ranks[run.rankIndex].name : 'Mission'} · {p.firstTryCorrect} of {p.firstTryTotal} right first try</p>
+          <div className="line"><span>{p.reviewRate ? 'Review rate (you’ve mastered this job!)' : 'Base wage'}</span><span>{formatMoney(p.baseCents)}</span></div>
+          {p.accuracyBonusCents > 0 && <div className="line"><span>Accuracy bonus</span><span>+{formatMoney(p.accuracyBonusCents)}</span></div>}
+          {p.punctualBonusCents > 0 && <div className="line"><span>Punctual bonus ⏰</span><span>+{formatMoney(p.punctualBonusCents)}</span></div>}
+          {p.cappedCents > 0 && <div className="line"><span>Paid out for today</span><span>−{formatMoney(p.cappedCents)}</span></div>}
+          <div className="line total"><span>You earned</span><span>{formatMoney(p.paidCents)}</span></div>
+          {p.reviewRate && <p className="small muted">Try a new job or a higher rank for full pay.</p>}
+          {p.cappedCents > 0 && <p className="small muted">You’ve earned today’s maximum. Shifts still count for learning.</p>}
+        </div>
+      )}
+      {result.badges.filter((b) => !result.promotions.some((x) => x.rankName === b)).map((b) => (
+        <div key={b} className="card center"><div className="big-emoji">🏅</div><h3>{b}</h3></div>
+      ))}
+      <div className="row">
+        <button className="btn primary" onClick={onJobs}>Back to the job board</button>
+        <button className="btn" onClick={onHome}>Home</button>
+      </div>
+    </div>
+  );
+}

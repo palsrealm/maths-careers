@@ -13,7 +13,7 @@ describe('generator property tests (10.2)', () => {
           if (!skill.check(item, item.answer)) throw new Error(`${skill.id} d${d} seed ${seed}: own answer fails check`);
           const steps = skill.explain(item).steps;
           if (steps.length < 1 || steps.some((s) => !s || s.includes('undefined') || s.includes('NaN'))) throw new Error(`${skill.id} d${d} seed ${seed}: bad explanation ${JSON.stringify(steps)}`);
-          if (item.prompt.text.includes('undefined') || item.prompt.text.includes('NaN')) throw new Error(`${skill.id} d${d} seed ${seed}: bad prompt ${item.prompt.text}`);
+          if (item.prompt.text.includes('undefined') || item.prompt.text.includes('NaN') || /\.\.(?!\.)/.test(item.prompt.text)) throw new Error(`${skill.id} d${d} seed ${seed}: bad prompt ${item.prompt.text}`);
           const problem = skill.validate(item);
           if (problem) throw new Error(`${skill.id} d${d} seed ${seed}: ${problem}`);
           if (!skill.inputModes.includes(item.inputMode)) throw new Error(`${skill.id}: undeclared input mode ${item.inputMode}`);

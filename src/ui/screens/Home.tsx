@@ -1,0 +1,80 @@
+import { formatMoney } from '../../engine/answers';
+import { game, useApp } from '../store';
+import { useAsync } from '../hooks';
+
+export function Home() {
+  const { profileId, go } = useApp();
+  const pid = profileId!;
+  const { data } = useAsync(async () => {
+    const [profile, inventory, badges, balance, active, punctual, lock] = await Promise.all([
+      game.profile(pid),
+      game.inventory(pid),
+      game.badges(pid),
+      game.balance(pid),
+      game.activeRun(pid),
+      game.isPunctual(pid),
+      game.db.priceLocks.get(pid),
+    ]);
+    return { profile, inventory, badges, balance, active, punctual, lock };
+  }, [pid]);
+  if (!data) return null;
+  const items = data.inventory.map((i) => game.pack.shopItems.find((s) => s.id === i.itemId)).filter(Boolean);
+  const home = items.filter((i) => i!.category === 'apartment').pop();
+  const car = items.filter((i) => i!.category === 'car').pop();
+  const things = items.filter((i) => i!.category !== 'apartment' && i!.category !== 'car');
+  const goalItem = data.lock ? game.pack.shopItems.find((s) => s.id === data.lock!.itemKey.split('#')[0]) : undefined;
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <span style={{ fontSize: '2.4rem' }}>{data.profile.avatar}</span>
+        <div>
+          <h1 style={{ margin: 0 }}>Hi, {data.profile.name}!</h1>
+          <div className="muted small">{data.punctual ? '⏰ Punctual this week: +5% pay on every shift' : 'Work 4 days this week to be Punctual next week'}</div>
+        </div>
+      </div>
+
+      {data.active && data.active.kind !== 'placement' && (
+        <button className="btn accent block" onClick={() => go({ name: 'run', runId: data.active!.id })} data-testid="resume">
+          ▶ Continue your {data.active.kind === 'shift' ? 'shift' : 'mission'} ({data.active.position} / {data.active.items.length})
+        </button>
+      )}
+
+      <div className="home-scene" aria-label="Your home">
+        <span title={home?.name ?? 'Staying at a hostel'}>{home?.emoji ?? '🛏️'}</span>
+        {things.slice(-14).map((t, i) => <span key={i} title={t!.name}>{t!.emoji}</span>)}
+        <span className="spacer" />
+        {car && <span title={car.name}>{car.emoji}</span>}
+      </div>
+      <p className="small muted" style={{ marginTop: -8 }}>{home ? `Home: ${home.name}` : 'You’re staying at a hostel for now. Rent an apartment from Life goals.'}</p>
+
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+        <button className="btn tile primary" onClick={() => go({ name: 'jobs' })} data-testid="go-jobs"><span className="big-emoji">💼</span>Job board</button>
+        <button className="btn tile" onClick={() => go({ name: 'shop' })} data-testid="go-shop"><span className="big-emoji">🛍️</span>Shop</button>
+        <button className="btn tile" onClick={() => go({ name: 'goals' })} data-testid="go-goals"><span className="big-emoji">🎯</span>Life goals</button>
+      </div>
+
+      {goalItem && data.lock && (
+        <div className="card">
+          <h3>🎯 Saving for: {goalItem.emoji} {goalItem.name}</h3>
+          <div className="progress"><div style={{ width: `${Math.min(100, (data.balance / data.lock.lockedPriceCents) * 100)}%` }} /></div>
+          <p className="small muted">{formatMoney(data.balance)} of {formatMoney(data.lock.lockedPriceCents)}</p>
+        </div>
+      )}
+
+      <div className="card">
+        <h3>🏅 Badge wall</h3>
+        {data.badges.length === 0 ? (
+          <p className="muted">Finish shifts to earn promotions and awards.</p>
+        ) : (
+          <div className="badges">{data.badges.map((b) => <span key={b.id} className="pill accent">{b.label}</span>)}</div>
+        )}
+        <div className="row" style={{ marginTop: 10 }}>
+          {game.pack.capstones.map((c) => (
+            <span key={c.id} className="pill" title={c.blurb}>🔒 {c.emoji} {c.name}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

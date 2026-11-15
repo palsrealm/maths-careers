@@ -217,3 +217,23 @@ describe('game flow (milestones 4–8)', () => {
     expect(await game.checkPin('0000')).toBe(false);
   });
 });
+
+describe('task templates', () => {
+  it('every career dresses its skills without broken text', () => {
+    const g = new Game(new GameDB('tpl'), mathsG4, () => now);
+    for (const c of mathsG4.careers) {
+      for (const sid of Object.keys(c.taskTemplates)) {
+        const skill = g.graph.byId.get(sid)!;
+        for (let d = 1; d <= skill.difficultyLevels; d++) {
+          for (let seed = 1; seed <= 300; seed++) {
+            const item = g.replay(sid, d, seed);
+            for (const rank of [0, 1, 2, 3]) {
+              const t = g.dress(item, c, rank, ['gaming', 'animals']).prompt.text;
+              expect(t, `${c.id} ${sid}`).not.toMatch(/undefined|NaN|\.\.(?!\.)/);
+            }
+          }
+        }
+      }
+    }
+  });
+});

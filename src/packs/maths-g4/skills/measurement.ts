@@ -57,9 +57,9 @@ export const time = defineSkill({
     const dur = d === 1 ? rng.int(1, 5) * 60 : d === 2 ? intStep(rng, 30, 240, 15) : intStep(rng, 25, 200, 5);
     const end = start + dur;
     if (d === 1) {
-      return { prompt: { text: `A job starts at ${fmtTime(start)} and ends at ${fmtTime(end)}. How many hours long is it?`, visual: { kind: 'clock', hours: Math.floor(end / 60) % 12, minutes: end % 60 } }, answer: { kind: 'int', value: dur / 60 }, inputMode: 'numpad', padMode: 'whole', vars: { start, end, dur, unit: 'hours' } };
+      return { prompt: { text: `How many hours long is a job that starts at ${fmtTime(start)} and ends at ${fmtTime(end)}?`, visual: { kind: 'clock', hours: Math.floor(end / 60) % 12, minutes: end % 60 } }, answer: { kind: 'int', value: dur / 60 }, inputMode: 'numpad', padMode: 'whole', vars: { start, end, dur, unit: 'hours' } };
     }
-    return { prompt: { text: `A job starts at ${fmtTime(start)} and ends at ${fmtTime(end)}. How many minutes long is it?`, visual: { kind: 'clock', hours: Math.floor(end / 60) % 12, minutes: end % 60 } }, answer: { kind: 'int', value: dur }, inputMode: 'numpad', padMode: 'whole', vars: { start, end, dur, unit: 'minutes' } };
+    return { prompt: { text: `How many minutes long is a job that starts at ${fmtTime(start)} and ends at ${fmtTime(end)}?`, visual: { kind: 'clock', hours: Math.floor(end / 60) % 12, minutes: end % 60 } }, answer: { kind: 'int', value: dur }, inputMode: 'numpad', padMode: 'whole', vars: { start, end, dur, unit: 'minutes' } };
   },
   explain(item) {
     const { start, end, dur } = item.vars as Record<string, number>;

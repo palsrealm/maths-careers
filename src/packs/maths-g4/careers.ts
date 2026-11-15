@@ -83,7 +83,7 @@ const baker: Career = {
     { name: 'Master Baker', requiredSkills: ['g4.div2x1'], payPerShiftCents: PAY[3], flavour: 'creates new recipes and runs the kitchen' },
   ],
   taskTemplates: {
-    'g4.time': [tpl((i) => `A batch of bread goes in the oven at ${fmtTime(n(i, 'start'))} and comes out at ${fmtTime(n(i, 'end'))}. How many ${v(i, 'unit')} did it bake?`)],
+    'g4.time': [tpl((i) => `How many ${v(i, 'unit')} did the bread bake if it went in the oven at ${fmtTime(n(i, 'start'))} and came out at ${fmtTime(n(i, 'end'))}?`)],
     'g4.mul2x1': [tpl((i) => `Each tray holds ${n(i, 'a')} cookies. How many cookies are on ${n(i, 'b')} trays?`)],
     'g4.div2x1': [tpl((i) => `${n(i, 'n')} muffins are packed into boxes of ${n(i, 'b')}. How many full boxes, and how many muffins are left over?`)],
     'g4.fracofset': [tpl((i) => `${n(i, 'total')} cupcakes are on the tray. ${n(i, 'num')}/${n(i, 'den')} of them get sprinkles. How many get sprinkles?`)],
@@ -207,7 +207,7 @@ const sports: Career = {
     { name: 'Master Team Manager', requiredSkills: ['g4.data2'], payPerShiftCents: PAY[3], flavour: 'runs the whole club' },
   ],
   taskTemplates: {
-    'g4.time': [tpl((i) => `Practice starts at ${fmtTime(n(i, 'start'))} and ends at ${fmtTime(n(i, 'end'))}. How many ${v(i, 'unit')} long is practice?`)],
+    'g4.time': [tpl((i) => `How many ${v(i, 'unit')} long is practice if it starts at ${fmtTime(n(i, 'start'))} and ends at ${fmtTime(n(i, 'end'))}?`)],
     'g4.mul2x1': [tpl((i) => `Each player needs ${n(i, 'a')} water bottles for the season. How many bottles for ${n(i, 'b')} players?`)],
     'g4.data': [tpl((i) => `Team stats: ${i.prompt.text}`)],
     'g4.data2': [tpl((i) => `Season report: ${i.prompt.text}`)],
