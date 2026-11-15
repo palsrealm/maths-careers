@@ -1,0 +1,219 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { GameDB } from '../src/game/db';
+import { Game } from '../src/game/game';
+import { mathsG4 } from '../src/packs/maths-g4';
+import type { Item, Response } from '../src/engine/types';
+import { DAY_MS } from '../src/engine/time';
+
+let n = 0;
+let now = new Date(2026, 10, 16, 16, 0).getTime(); // Monday 16 Nov 2026, 4 p.m.
+let game: Game;
+
+beforeEach(() => {
+  now = new Date(2026, 10, 16, 16, 0).getTime();
+  game = new Game(new GameDB(`test-${++n}`), mathsG4, () => now);
+});
+
+const right = (item: Item): Response => item.answer;
+const wrong = (item: Item): Response => {
+  const a = item.answer;
+  switch (a.kind) {
+    case 'int': return { ...a, value: a.value + 1 };
+    case 'money': return { ...a, cents: a.cents + 5 };
+    case 'decimal': return { ...a, hundredths: a.hundredths + 1 };
+    case 'fraction': return { ...a, num: a.num + 1 };
+    case 'choice': return { ...a, index: (a.index + 1) % item.choices!.length };
+    case 'quotientRemainder': return { ...a, r: a.r + 1 };
+  }
+};
+
+async function onboard(knows: (skillId: string) => boolean) {
+  const p = await game.createProfile('Sam', '🧑');
+  await game.saveInterests(p.id, { favourites: ['cooking', 'animals'], holiday: ['beach'], pet: ['rabbit'], saturday: ['bake'] });
+  let run = await game.startPlacementSitting(p.id, 'round1');
+  let guard = 0;
+  while (run.position < run.items.length && guard++ < 40) {
+    const item = run.items[run.position].item!;
+    await game.answer(run.id, knows(item.skillId) ? right(item) : wrong(item), 2000);
+    run = await game.run(run.id);
+  }
+  await game.complete(run.id);
+  return p.id;
+}
+
+async function playShift(pid: string, careerId: string, accuracy = 1) {
+  let run = await game.startShift(pid, careerId);
+  let i = 0;
+  while (run.position < run.items.length) {
+    const item = run.items[run.position].item!;
+    await game.answer(run.id, i++ % 10 < accuracy * 10 ? right(item) : wrong(item), 2000);
+    run = await game.run(run.id);
+  }
+  return game.complete(run.id);
+}
+
+describe('game flow (milestones 4–8)', () => {
+  it('onboarding: round 1 is at most 12 items and opens at least 2 careers', async () => {
+    const pid = await onboard(() => true);
+    const runs = await game.db.shifts.toArray();
+    expect(runs[0].items.length).toBeLessThanOrEqual(12);
+    const board = await game.careerBoard(pid);
+    expect(board.filter((c) => c.unlocked).length).toBeGreaterThanOrEqual(2);
+    const p = await game.profile(pid);
+    expect(p.onboarded).toBe(true);
+    expect(['inShift', 'done']).toContain(p.placementPhase);
+  });
+
+  it('a weak child still gets 2 careers through the safety net, at Junior', async () => {
+    const pid = await onboard(() => false);
+    const board = await game.careerBoard(pid);
+    const open = board.filter((c) => c.unlocked);
+    expect(open.length).toBe(2);
+    for (const c of open) expect(c.rank).toBe(0);
+  });
+
+  it('a shift pays into the wallet and records a session', async () => {
+    const pid = await onboard((id) => ['g4.pv', 'g4.money', 'g4.mulfacts', 'g4.compare', 'g4.round'].includes(id));
+    const board = await game.careerBoard(pid);
+    const c = board.find((x) => x.unlocked)!;
+    const res = await playShift(pid, c.career.id);
+    expect(res.payslip!.paidCents).toBeGreaterThan(0);
+    expect(await game.balance(pid)).toBe(res.payslip!.paidCents);
+    const rep = await game.sessionsReport(pid);
+    expect(rep.recent.length).toBe(1);
+  });
+
+  it('a wrong answer is requeued later in the same shift, once', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    let run = await game.startShift(pid, c.career.id);
+    const before = run.items.length;
+    const item = run.items[0].item!;
+    const r = await game.answer(run.id, wrong(item), 2000);
+    run = await game.run(run.id);
+    expect(r.requeued).toBe(true);
+    expect(run.items.length).toBe(before + 1);
+    expect(run.items.some((x, i) => i > 0 && x.isRetry && x.item!.skillId === item.skillId)).toBe(true);
+  });
+
+  it('an interrupted shift resumes', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    const run = await game.startShift(pid, c.career.id);
+    await game.answer(run.id, right(run.items[0].item!), 1500);
+    const again = await game.startShift(pid, c.career.id);
+    expect(again.id).toBe(run.id);
+    expect(again.position).toBe(1);
+  });
+
+  it('daily pay cap: earnings stop at 3× the best wage', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    for (let i = 0; i < 5; i++) await playShift(pid, c.career.id);
+    const cap = await game.capInfo(pid);
+    expect(cap.earnedTodayCents).toBeLessThanOrEqual(cap.capCents);
+    now += DAY_MS;
+    const next = await playShift(pid, c.career.id);
+    expect(next.payslip!.paidCents).toBeGreaterThan(0);
+  });
+
+  it('shop: buy a treat, lock a savings goal, pay the lower price', async () => {
+    const pid = await onboard(() => true);
+    await game.db.transactions.add({ profileId: pid, amountCents: 100000, kind: 'bonus', ref: 'test', ts: now });
+    const shop = await game.shop(pid);
+    const tee = shop.listings.find((l) => l.item.id === 'tshirt')!;
+    expect((await game.buy(pid, tee.key)).ok).toBe(true);
+    const bike = shop.listings.find((l) => l.item.id === 'bike')!;
+    await game.setSavingsGoal(pid, bike.key);
+    const locked = await game.priceFor(pid, bike.key);
+    now += 20 * DAY_MS; // inflation and a model launch later
+    const after = await game.priceFor(pid, bike.key);
+    expect(after).toBeLessThanOrEqual(locked! * 1.2);
+    const bal = await game.balance(pid);
+    expect((await game.buy(pid, bike.key)).ok).toBe(true);
+    expect(await game.balance(pid)).toBe(bal - after!);
+  });
+
+  it('life mission: price set aside at start, returned on abandon, item owned on completion', async () => {
+    const pid = await onboard(() => true);
+    // Make the car mission's skills ready.
+    const states = await game.states(pid);
+    for (const id of ['g4.money', 'g4.mul2x1', 'g4.compare']) await game.db.skillStates.put({ ...states[id], status: 'presumed', profileId: pid });
+    await game.db.transactions.add({ profileId: pid, amountCents: 200000, kind: 'bonus', ref: 'test', ts: now });
+    const goals = await game.lifeGoals(pid);
+    const coupe = goals.find((g) => g.mission.id === 'car')!.tiers.find((t) => t.listing.item.id === 'car-coupe')!;
+    let run = await game.startLifeMission(pid, 'car', coupe.listing.key);
+    expect(await game.balance(pid)).toBe(200000 - coupe.priceCents);
+    await game.abandonRun(run.id);
+    expect(await game.balance(pid)).toBe(200000);
+    run = await game.startLifeMission(pid, 'car', coupe.listing.key);
+    const first = run.items[0].item!;
+    await game.answer(run.id, wrong(first), 2000); // a wrong step is retried, no money lost
+    run = await game.run(run.id);
+    while (run.position < run.items.length) {
+      await game.answer(run.id, right(run.items[run.position].item!), 2000);
+      run = await game.run(run.id);
+    }
+    const res = await game.complete(run.id);
+    expect(res.purchased).toBe('Battered coupe');
+    expect((await game.inventory(pid)).some((i) => i.itemId === 'car-coupe')).toBe(true);
+    expect(await game.balance(pid)).toBe(200000 - coupe.priceCents);
+  });
+
+  it('the clock never runs backwards', async () => {
+    const pid = await onboard(() => true);
+    const t1 = await game.now(pid);
+    now -= 10 * DAY_MS;
+    expect(await game.now(pid)).toBe(t1);
+  });
+
+  it('Punctual: 4 on-time days earns +5% the next week', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    for (let d = 0; d < 4; d++) {
+      await playShift(pid, c.career.id);
+      now += DAY_MS;
+    }
+    now += 3 * DAY_MS; // next Monday
+    const res = await playShift(pid, c.career.id);
+    expect(res.payslip!.punctualBonusCents).toBeGreaterThan(0);
+  });
+
+  it('export → wipe → import restores a profile exactly', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    await playShift(pid, c.career.id);
+    const json = await game.exportProfile(pid);
+    await game.deleteProfile(pid);
+    expect(await game.db.profiles.get(pid)).toBeUndefined();
+    await game.importProfile(json);
+    const again = await game.exportProfile(pid);
+    const strip = (s: string) => ({ ...JSON.parse(s), exportedAt: 0 });
+    expect(strip(again)).toEqual(strip(json));
+  });
+
+  it('a career mission opens at Senior and pays once', async () => {
+    const pid = await onboard(() => true);
+    const states = await game.states(pid);
+    const baker = mathsG4.careers.find((c) => c.id === 'baker')!;
+    for (const id of baker.ranks.slice(0, 3).flatMap((r) => r.requiredSkills)) await game.db.skillStates.put({ ...states[id], status: 'presumed', profileId: pid });
+    await game.refreshCareers(pid);
+    const view = (await game.careerBoard(pid)).find((c) => c.career.id === 'baker')!;
+    expect(view.rank).toBeGreaterThanOrEqual(2);
+    const m = view.missions[0];
+    expect(m.available).toBe(true);
+    let run = await game.startCareerMission(pid, 'baker', m.id);
+    while (run.position < run.items.length) {
+      await game.answer(run.id, right(run.items[run.position].item!), 2000);
+      run = await game.run(run.id);
+    }
+    const res = await game.complete(run.id);
+    expect(res.payslip!.paidCents).toBe(m.payCents);
+  });
+
+  it('PIN gate', async () => {
+    await game.setPin('1234');
+    expect(await game.checkPin('1234')).toBe(true);
+    expect(await game.checkPin('0000')).toBe(false);
+  });
+});

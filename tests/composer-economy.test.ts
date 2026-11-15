@@ -24,7 +24,7 @@ describe('shift composer (4.4, 10.2)', () => {
   it('slot counts within ±1 of target, max 4 per skill, max 3 foundation items', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const rng = makeRng(seed);
-      const st = states((id, grade) => (grade < 4 ? (rng.chance(0.2) ? 'learning' : 'presumed') : rng.pick(['learning', 'presumed', 'mastered'] as const)));
+      const st = states((_id, grade) => (grade < 4 ? (rng.chance(0.2) ? 'learning' : 'presumed') : rng.pick(['learning', 'presumed', 'mastered'] as const)));
       const c = rng.pick(mathsG4.careers);
       const rank = Math.max(0, computedRankIndex(c, st));
       const placementActive = rng.chance(0.3);
