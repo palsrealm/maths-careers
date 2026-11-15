@@ -72,7 +72,7 @@ export class Game {
 
   async settings(): Promise<SettingsRow> {
     const s = await this.db.settings.get('global');
-    if (s) return { ...s, economy: { ...defaultEconomyConfig, ...s.economy }, masteryConfig: { ...defaultMasteryConfig, ...s.masteryConfig } };
+    if (s) return { ...s, economy: sanitizeEconomy(s.economy), masteryConfig: { ...defaultMasteryConfig, ...s.masteryConfig } };
     const fresh: SettingsRow = { key: 'global', masteryConfig: defaultMasteryConfig, economy: defaultEconomyConfig };
     await this.db.settings.put(fresh);
     return fresh;
@@ -175,14 +175,19 @@ export class Game {
 
   /** Round 1 (or a parent re-run) runs as its own sitting with the career guide. */
   async startPlacementSitting(profileId: string, mode: 'round1' | 'rerun'): Promise<ShiftRow> {
+    if (mode === 'round1') {
+      const open = await this.activePlacementRun(profileId);
+      if (open && open.placementMode === 'round1') return open;
+    }
     await this.cancelStaleRerun(profileId);
     const p = await this.profile(profileId);
     const states = await this.states(profileId);
     const st = startPlacement(mode, this.placementCtx(states), p.placement);
+    const snapshot = mode === 'rerun' ? await this.db.skillStates.where('profileId').equals(profileId).toArray() : undefined;
     await this.db.profiles.update(profileId, {
       placement: st,
       placementPhase: mode,
-      beforeRerun: mode === 'rerun' ? { placement: p.placement, placementPhase: p.placementPhase } : undefined,
+      beforeRerun: mode === 'rerun' ? { placement: p.placement, placementPhase: p.placementPhase, states: snapshot } : undefined,
     });
     const now = await this.now(profileId);
     const run: ShiftRow = { id: uid(), profileId, kind: 'placement', placementMode: mode, rankIndex: 0, items: [], position: 0, status: 'inProgress', startedAt: now, requeued: [] };
@@ -192,13 +197,18 @@ export class Game {
   }
 
   private async fillPlacementItem(run: ShiftRow, st: PlacementState, profileId: string): Promise<boolean> {
-    const states = await this.states(profileId);
-    const next = nextPlacementSkill(st, this.placementCtx(states));
+    const next = await this.nextPlacementItem(run, st, profileId);
     if (!next) return false;
-    const item = this.makeItem(next, 2, states, profileId, run.id + run.items.length);
-    run.items.push({ slot: 'placement', item, isRetry: false });
+    run.items.push(next);
     await this.saveRun(run);
     return true;
+  }
+
+  private async nextPlacementItem(run: ShiftRow, st: PlacementState, profileId: string): Promise<RunItem | null> {
+    const states = await this.states(profileId);
+    const next = nextPlacementSkill(st, this.placementCtx(states));
+    if (!next) return null;
+    return { slot: 'placement', item: this.makeItem(next, 2, states, profileId, run.id + run.items.length), isRetry: false };
   }
 
   isRerun(run: ShiftRow): boolean {
@@ -219,7 +229,11 @@ export class Game {
     const run = await this.db.shifts.get(runId);
     if (!run || run.status !== 'inProgress') return run;
     const cur = run.items[run.position];
-    if (cur && !cur.item) {
+    if (!cur && run.kind === 'placement') {
+      // The app closed after the answer was saved but before the next question was added.
+      const p = await this.profile(run.profileId);
+      if (p.placement && p.placementPhase === run.placementMode) await this.fillPlacementItem(run, p.placement, run.profileId);
+    } else if (cur && !cur.item) {
       if (run.kind === 'placement') {
         run.items.splice(run.position);
         const p = await this.profile(run.profileId);
@@ -235,6 +249,17 @@ export class Game {
   private async cancelStaleRerun(profileId: string) {
     const rows = await this.db.shifts.where('[profileId+status]').equals([profileId, 'inProgress']).toArray();
     for (const r of rows.filter((x) => x.kind === 'placement' && x.placementMode === 'rerun')) await this.abandonRun(r.id);
+  }
+
+  /** Create a run unless another shift or mission is already open (one transaction, so a double tap opens one). */
+  private async createRun(run: ShiftRow, extra?: () => Promise<void>): Promise<ShiftRow> {
+    return this.db.transaction('rw', [this.db.shifts, this.db.profiles, this.db.skillStates, this.db.transactions], async () => {
+      const open = (await this.db.shifts.where('[profileId+status]').equals([run.profileId, 'inProgress']).toArray()).find((r) => r.kind !== 'placement');
+      if (open) return open;
+      await this.db.shifts.put(run);
+      if (extra) await extra();
+      return run;
+    });
   }
 
   // ---------- items ----------
@@ -376,10 +401,13 @@ export class Game {
       isRetry: false,
     }));
     const run: ShiftRow = { id, profileId, kind: 'shift', careerId, rankIndex: rank, items, position: 0, status: 'inProgress', startedAt: now, requeued: [] };
-    await this.db.shifts.put(run);
-    await this.db.profiles.update(profileId, { shiftCount: shiftNo, probes: p.probes.filter((x) => !probes.slice(0, 3).includes(x)) });
-    for (const pid of plan.filter((x) => x.slot === 'probe').map((x) => x.skillId!)) states[pid] = { ...states[pid], lastProbedShift: shiftNo };
-    await this.putStates(profileId, states, plan.filter((x) => x.slot === 'probe').map((x) => x.skillId!));
+    const probed = plan.filter((x) => x.slot === 'probe').map((x) => x.skillId!);
+    for (const sid of probed) states[sid] = { ...states[sid], lastProbedShift: shiftNo };
+    const created = await this.createRun(run, async () => {
+      await this.db.profiles.update(profileId, { shiftCount: shiftNo, probes: p.probes.filter((x) => !probes.slice(0, 3).includes(x)) });
+      await this.putStates(profileId, states, probed);
+    });
+    if (created.id !== id) return created;
     await this.ensureCurrentItem(run);
     return (await this.db.shifts.get(id))!;
   }
@@ -435,9 +463,28 @@ export class Game {
     const settings = await this.settings();
     const skill = this.graph.byId.get(cur.item.skillId)!;
     const correct = skill.check(cur.item, response);
+    cur.answered = { response, correct, responseMs };
+    // Claim the item: a second answer to the same item (another tab, a double submit) is refused.
+    await this.db.transaction('rw', this.db.shifts, async () => {
+      const fresh = await this.db.shifts.get(run.id);
+      if (!fresh || fresh.status !== 'inProgress' || fresh.position !== run.position || fresh.items[run.position]?.answered) throw new Error('Already answered');
+      fresh.items[run.position] = { ...fresh.items[run.position], answered: cur.answered };
+      await this.db.shifts.put(fresh);
+    });
     const sessionId = await this.touchSession(profileId, now);
     run.sessionId = run.sessionId ?? sessionId;
-    cur.answered = { response, correct, responseMs };
+    const p = await this.profile(profileId);
+    // A placement item only counts for placement while that placement is still running.
+    const placementLive =
+      !!p.placement && ((run.kind === 'placement' && p.placementPhase === run.placementMode) || (run.kind !== 'placement' && p.placementPhase === 'inShift'));
+    if (cur.slot === 'placement' && !placementLive) {
+      if (run.kind === 'placement') {
+        run.position = run.items.length;
+        await this.saveRun(run);
+        return { correct, correctAnswer: cur.item.answer, explanation: skill.explain(cur.item).steps, finished: true, requeued: false };
+      }
+      cur.slot = 'review';
+    }
 
     const context = run.kind === 'placement' || cur.slot === 'placement' ? 'placement' : run.kind === 'careerMission' ? 'mission' : run.kind === 'lifeMission' ? 'lifeMission' : 'shift';
     await this.db.attempts.add({
@@ -459,7 +506,6 @@ export class Game {
     });
 
     let states = await this.states(profileId);
-    const p = await this.profile(profileId);
     const changed: SkillId[] = [skill.id];
 
     if (cur.slot === 'placement') {
@@ -484,8 +530,9 @@ export class Game {
       if (run.kind === 'placement') {
         if (more) {
           run.position++;
+          const next = await this.nextPlacementItem(run, st, profileId);
+          if (next) run.items.push(next);
           await this.saveRun(run);
-          await this.fillPlacementItem(run, st, profileId);
         } else {
           run.position = run.items.length;
           await this.saveRun(run);
@@ -698,8 +745,7 @@ export class Game {
     const id = uid();
     const items: RunItem[] = m.steps.map((s, i) => ({ slot: 'mission', item: this.dress(this.makeItem(s.skillId, s.difficulty, states, profileId, `${id}${i}`), career, rank, p.interests), isRetry: false, intro: s.intro }));
     const run: ShiftRow = { id, profileId, kind: 'careerMission', careerId, missionId, rankIndex: rank, items, position: 0, status: 'inProgress', startedAt: await this.now(profileId), requeued: [] };
-    await this.db.shifts.put(run);
-    return run;
+    return this.createRun(run);
   }
 
   // ---------- shop and life goals ----------
@@ -730,7 +776,7 @@ export class Game {
     const item = this.pack.shopItems.find((i) => i.id === key.split('#')[0]);
     if (!item || item.kind === 'lifeGoal') return { ok: false, reason: 'Not for sale here' };
     const price = await this.priceFor(profileId, key);
-    if (price === null) return { ok: false, reason: 'No longer sold' };
+    if (price === null || !Number.isFinite(price) || price < 0) return { ok: false, reason: 'No longer sold' };
     const now = await this.now(profileId);
     const listing = listingsFor(item, now, (await this.settings()).economy).find((l) => l.key === key);
     // Check the balance and pay in one transaction, so a double tap cannot pay twice.
@@ -790,7 +836,7 @@ export class Game {
     if (!m.requiredSkills.every((id) => isSatisfied(states[id]?.status))) throw new Error('Skills not ready');
     const now = await this.now(profileId);
     const price = tierKey ? await this.priceFor(profileId, tierKey) : 0;
-    if (price === null) throw new Error('Not on sale');
+    if (price === null || !Number.isFinite(price) || price < 0) throw new Error('Not on sale');
     const id = uid();
     const items: RunItem[] = m.steps.map((s, i) => ({ slot: 'mission', item: this.makeItem(s.skillId, s.difficulty, states, profileId, `${id}${i}`), isRetry: false, intro: s.intro }));
     const run: ShiftRow = { id, profileId, kind: 'lifeMission', missionId, tierKey, reservedCents: price, rankIndex: 0, items, position: 0, status: 'inProgress', startedAt: now, requeued: [] };
@@ -824,6 +870,7 @@ export class Game {
     if (run?.kind === 'placement' && run.placementMode === 'rerun') {
       const p = await this.profile(run.profileId);
       if (p.placementPhase === 'rerun') {
+        if (p.beforeRerun?.states) await this.db.skillStates.bulkPut(p.beforeRerun.states);
         await this.db.profiles.update(run.profileId, { placement: p.beforeRerun?.placement, placementPhase: p.beforeRerun?.placementPhase ?? 'done', beforeRerun: undefined });
       }
     }
@@ -910,14 +957,14 @@ export class Game {
     await this.db.transaction('rw', [this.db.profiles, this.db.skillStates, this.db.attempts, this.db.sessions, this.db.shifts, this.db.careerProgress, this.db.transactions, this.db.priceLocks, this.db.inventory, this.db.badges], async () => {
       await this.db.profiles.put(data.profile);
       await this.db.skillStates.bulkPut(data.skillStates);
-      await this.db.attempts.bulkPut(data.attempts);
+      await this.db.attempts.bulkAdd(data.attempts.map(withoutId));
       await this.db.sessions.bulkPut(data.sessions);
       await this.db.shifts.bulkPut(data.shifts);
       await this.db.careerProgress.bulkPut(data.careerProgress);
-      await this.db.transactions.bulkPut(data.transactions);
+      await this.db.transactions.bulkAdd(data.transactions.map(withoutId));
       await this.db.priceLocks.bulkPut(data.priceLocks);
-      await this.db.inventory.bulkPut(data.inventory);
-      await this.db.badges.bulkPut(data.badges);
+      await this.db.inventory.bulkAdd(data.inventory.map(withoutId));
+      await this.db.badges.bulkAdd(data.badges.map(withoutId));
     });
     return id;
   }
@@ -946,6 +993,33 @@ export class Game {
   slotLabel(slot: Slot): string {
     return { frontier: 'Job task', review: 'Refresher', stretch: 'Challenge', placement: 'Agency check', probe: 'Quick check', mission: 'Mission step' }[slot];
   }
+}
+
+/** Auto-increment ids are local to a device; imported rows get new ones. */
+function withoutId<T extends { id?: number }>(row: T): T {
+  const { id: _id, ...rest } = row;
+  return rest as T;
+}
+
+const finite = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+/** Settings typed by a parent are checked: anything not a finite number falls back to the default. */
+export function sanitizeEconomy(e: Partial<EconomyConfig> | undefined): EconomyConfig {
+  const d = defaultEconomyConfig;
+  const x = { ...d, ...e };
+  return {
+    ...x,
+    payTable: d.payTable.map((v, i) => Math.max(0, finite(x.payTable?.[i], v))),
+    reviewRateCents: Math.max(0, finite(x.reviewRateCents, d.reviewRateCents)),
+    accuracyBonusPct: finite(x.accuracyBonusPct, d.accuracyBonusPct),
+    accuracyBonusShare: finite(x.accuracyBonusShare, d.accuracyBonusShare),
+    punctualBonusPct: finite(x.punctualBonusPct, d.punctualBonusPct),
+    dailyCapShifts: Math.max(0, finite(x.dailyCapShifts, d.dailyCapShifts)),
+    inflationPctPer30Days: Math.min(50, Math.max(0, finite(x.inflationPctPer30Days, d.inflationPctPer30Days))),
+    previousModelDiscountPct: finite(x.previousModelDiscountPct, d.previousModelDiscountPct),
+    priceLockMultiplier: Math.max(1, finite(x.priceLockMultiplier, d.priceLockMultiplier)),
+    eotmBonusCents: Math.max(0, finite(x.eotmBonusCents, d.eotmBonusCents)),
+  };
 }
 
 async function sha256(s: string): Promise<string> {

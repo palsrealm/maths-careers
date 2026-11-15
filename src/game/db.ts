@@ -21,7 +21,7 @@ export interface Profile {
   placement?: PlacementState;
   placementPhase: 'none' | 'round1' | 'inShift' | 'rerun' | 'done';
   /** Saved before a parent re-run so stopping the re-run restores the old placement. */
-  beforeRerun?: { placement?: PlacementState; placementPhase: Profile['placementPhase'] };
+  beforeRerun?: { placement?: PlacementState; placementPhase: Profile['placementPhase']; states?: SkillStateRow[] };
   probes: SkillId[];
   shiftCount: number;
   maxSeenTime: number;

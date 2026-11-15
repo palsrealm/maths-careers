@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
@@ -5,19 +6,26 @@ import { useAsync } from '../hooks';
 export function Jobs() {
   const { profileId, go, notify } = useApp();
   const pid = profileId!;
+  const starting = useRef(false);
   const { data } = useAsync(async () => ({ board: await game.careerBoard(pid), settings: await game.settings(), active: await game.activeRun(pid) }), [pid]);
   if (!data) return null;
   const pay = data.settings.economy.payTable;
   const sorted = [...data.board].sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || Number(b.suggested) - Number(a.suggested));
 
   const start = async (careerId: string) => {
+    if (starting.current) return;
     if (data.active && data.active.careerId !== careerId) {
       notify('Finish your current shift first.');
       go({ name: 'run', runId: data.active.id });
       return;
     }
-    const run = await game.startShift(pid, careerId);
-    go({ name: 'run', runId: run.id });
+    starting.current = true;
+    try {
+      const run = await game.startShift(pid, careerId);
+      go({ name: 'run', runId: run.id });
+    } finally {
+      starting.current = false;
+    }
   };
 
   return (
@@ -83,8 +91,14 @@ export function Jobs() {
                   className="btn"
                   disabled={!m.available}
                   onClick={async () => {
-                    const run = await game.startCareerMission(pid, v.career.id, m.id);
-                    go({ name: 'run', runId: run.id });
+                    if (starting.current) return;
+                    starting.current = true;
+                    try {
+                      const run = await game.startCareerMission(pid, v.career.id, m.id);
+                      go({ name: 'run', runId: run.id });
+                    } finally {
+                      starting.current = false;
+                    }
                   }}
                   title={m.available ? '' : 'Unlocks at Senior rank'}
                 >

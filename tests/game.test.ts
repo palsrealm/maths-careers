@@ -188,7 +188,12 @@ describe('game flow (milestones 4–8)', () => {
     expect(await game.db.profiles.get(pid)).toBeUndefined();
     await game.importProfile(json);
     const again = await game.exportProfile(pid);
-    const strip = (s: string) => ({ ...JSON.parse(s), exportedAt: 0 });
+    // Auto-increment ids are reassigned on import; everything else must match.
+    const strip = (s: string) => {
+      const d = JSON.parse(s);
+      for (const t of ['transactions', 'attempts', 'inventory', 'badges']) d[t] = d[t].map(({ id: _id, ...r }: { id?: number }) => r);
+      return { ...d, exportedAt: 0 };
+    };
     expect(strip(again)).toEqual(strip(json));
   });
 
@@ -330,5 +335,105 @@ describe('review fixes: stuck runs, races, re-runs', () => {
     expect(after.placementPhase).toBe('inShift');
     expect(run.items.some((i) => i.slot === 'placement')).toBe(true);
     expect(await game.activePlacementRun(pid)).toBeUndefined();
+  });
+});
+
+describe('second review fixes', () => {
+  it('importing a backup never touches another profile', async () => {
+    const x = await onboard(() => true);
+    const y = await onboard(() => true);
+    const cx = (await game.careerBoard(x)).find((c) => c.unlocked)!;
+    const cy = (await game.careerBoard(y)).find((c) => c.unlocked)!;
+    await playShift(x, cx.career.id);
+    await playShift(y, cy.career.id);
+    await playShift(y, cy.career.id);
+    const yBalance = await game.balance(y);
+    const yAttempts = await game.db.attempts.where('profileId').equals(y).count();
+    const json = await game.exportProfile(x);
+    // A fresh device where only Y played, with X imported on top.
+    const other = new Game(new GameDB(`other-${++n}`), mathsG4, () => now);
+    await other.importProfile(await game.exportProfile(y));
+    await other.importProfile(json);
+    expect(await other.balance(y)).toBe(yBalance);
+    expect(await other.db.attempts.where('profileId').equals(y).count()).toBe(yAttempts);
+    expect(await other.balance(x)).toBe(await game.balance(x));
+  });
+
+  it('a bad inflation setting cannot make prices NaN or let a purchase through', async () => {
+    const pid = await onboard(() => true);
+    const s = await game.settings();
+    await game.saveSettings({ economy: { ...s.economy, inflationPctPer30Days: Number('2%') } });
+    const tee = (await game.shop(pid)).listings.find((l) => l.item.id === 'tshirt')!;
+    expect(Number.isFinite(tee.priceCents)).toBe(true);
+    expect((await game.buy(pid, tee.key)).ok).toBe(false);
+    expect(await game.balance(pid)).toBe(0);
+  });
+
+  it('stopping a re-run restores the skill states too', async () => {
+    const pid = await onboard(() => true);
+    const before = await game.states(pid);
+    let run = await game.startPlacementSitting(pid, 'rerun');
+    for (let i = 0; i < 4; i++) {
+      await game.answer(run.id, wrong(run.items[run.position].item!), 2000);
+      run = await game.run(run.id);
+    }
+    await game.abandonRun(run.id);
+    const after = await game.states(pid);
+    for (const id of Object.keys(before)) expect(after[id].status, id).toBe(before[id].status);
+    expect((await game.profile(pid)).placementPhase).toBe('inShift');
+  });
+
+  it('a double tap on Start a shift opens one shift', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    const [a, b] = await Promise.all([game.startShift(pid, c.career.id), game.startShift(pid, c.career.id)]);
+    expect(a.id).toBe(b.id);
+    const open = await game.db.shifts.where('[profileId+status]').equals([pid, 'inProgress']).toArray();
+    expect(open.filter((r) => r.kind === 'shift')).toHaveLength(1);
+  });
+
+  it('two answers to the same item count once', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    const run = await game.startShift(pid, c.career.id);
+    const item = run.items[0].item!;
+    const results = await Promise.allSettled([game.answer(run.id, right(item), 1000), game.answer(run.id, right(item), 1000)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await game.db.attempts.where('shiftId').equals(run.id).count()).toBe(1);
+  });
+
+  it('a placement question left open in a shift does not feed a finished placement', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    let run = await game.startShift(pid, c.career.id);
+    while (run.items[run.position].slot !== 'placement') {
+      await game.answer(run.id, right(run.items[run.position].item!), 1000);
+      run = await game.run(run.id);
+    }
+    // Placement finishes elsewhere (e.g. a completed parent re-run).
+    const p = await game.profile(pid);
+    await game.db.profiles.update(pid, { placementPhase: 'done' });
+    const used = p.placement!.itemsUsed;
+    await game.answer(run.id, right(run.items[run.position].item!), 1000);
+    expect((await game.profile(pid)).placement!.itemsUsed).toBe(used);
+  });
+
+  it('a placement sitting interrupted between writes gets its next question back', async () => {
+    const p = await game.createProfile('Kim', '🧑');
+    let run = await game.startPlacementSitting(p.id, 'round1');
+    await game.answer(run.id, right(run.items[0].item!), 1000);
+    run = await game.run(run.id);
+    // Simulate the old crash window: position moved but no next question saved.
+    await game.db.shifts.put({ ...run, items: run.items.slice(0, run.position) });
+    const repaired = await game.repairRun(run.id);
+    expect(repaired!.items[repaired!.position]?.item).toBeTruthy();
+  });
+
+  it('starting round 1 again returns the open sitting', async () => {
+    const p = await game.createProfile('Lee', '🧑');
+    const a = await game.startPlacementSitting(p.id, 'round1');
+    await game.answer(a.id, right(a.items[0].item!), 1000);
+    const b = await game.startPlacementSitting(p.id, 'round1');
+    expect(b.id).toBe(a.id);
   });
 });

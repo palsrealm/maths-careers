@@ -270,14 +270,19 @@ function SettingsEditor() {
       <button
         className="btn primary"
         onClick={async () => {
-          const num = (k: string, d: number) => Number(val(k, d)) || d;
+          const bad = fields.filter(([k, , d]) => !Number.isFinite(Number(val(k, d))) || Number(val(k, d)) < 0).map(([, label]) => label);
+          if (bad.length) {
+            notify(`Please enter a number for: ${bad.join(', ')}`);
+            return;
+          }
+          const num = (k: string, d: number) => Number(val(k, d));
           await game.saveSettings({
             economy: {
               ...e,
               payTable: [num('junior', e.payTable[0] / 100), num('mid', e.payTable[1] / 100), num('senior', e.payTable[2] / 100), num('master', e.payTable[3] / 100)].map((x) => Math.round(x * 100)),
               reviewRateCents: Math.round(num('review', e.reviewRateCents / 100) * 100),
               dailyCapShifts: num('cap', e.dailyCapShifts),
-              inflationPctPer30Days: Number(val('inflation', e.inflationPctPer30Days)),
+              inflationPctPer30Days: num('inflation', e.inflationPctPer30Days),
             },
           });
           setDraft({});
