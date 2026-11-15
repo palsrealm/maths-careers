@@ -8,6 +8,7 @@ import { useSpeech } from '../hooks';
 import { AnswerInput } from '../components/AnswerInput';
 import { Visual } from '../components/Visual';
 import { Confetti, hueStyle } from '../components/Fun';
+import { Emoji, Fx } from '../components/Emoji';
 
 const PRAISE = ['⭐ Nice work!', '🎉 You got it!', '💪 Great job!', '🌟 Spot on!', '🚀 Awesome!', '✨ Brilliant!'];
 
@@ -128,7 +129,7 @@ export function RunScreen({ runId }: { runId: string }) {
   return (
     <div className="run" style={hueStyle(run.careerId)}>
       <div className="row">
-        <h2 style={{ margin: 0 }}>{title}</h2>
+        <h2 style={{ margin: 0 }}><Fx>{title}</Fx></h2>
         <span className="spacer" />
         {!isPlacement && <span className="pill hue">{game.slotLabel(cur.slot)}</span>}
         <span className="pill">{isPlacement ? `Question ${answered + 1}` : `${Math.min(answered + 1, total)} / ${total}`}</span>
@@ -136,13 +137,13 @@ export function RunScreen({ runId }: { runId: string }) {
       {!isPlacement && <div className="progress"><div style={{ width: `${(answered / total) * 100}%` }} /></div>}
       {isPlacement && run.position === 0 && (
         <div className="guide-row">
-          <span className="big-emoji float">{game.pack.story.guideEmoji}</span>
+          <span className="big-emoji float"><Emoji e={game.pack.story.guideEmoji} /></span>
           <div className="speech">{game.pack.story.guideName}: “Let’s see what you can already do. Some questions are easy and some are hard. Just try your best!”</div>
         </div>
       )}
       {cur.intro && (
         <div className="guide-row">
-          <span className="big-emoji">{career?.emoji ?? '💬'}</span>
+          <span className="big-emoji"><Emoji e={career?.emoji ?? '💬'} /></span>
           <div className="speech">{cur.intro}</div>
         </div>
       )}
@@ -157,7 +158,7 @@ export function RunScreen({ runId }: { runId: string }) {
                 speak(cur.item!.prompt.text);
               }}
             >
-              {speaking ? '🔊' : '🔈'}
+              <Emoji e={speaking ? '🔊' : '🔈'} />
             </button>
           )}
           <div className="prompt" data-testid="prompt">{cur.item.prompt.text}</div>
@@ -175,14 +176,14 @@ export function RunScreen({ runId }: { runId: string }) {
           ) : feedback.correct ? (
             <>
               <Confetti count={cur.isRetry ? 50 : 30} />
-              <strong>{cur.isRetry ? '🛠️ Fixed it!' : PRAISE[(run.position + answered) % PRAISE.length]}</strong>
+              <strong><Fx>{cur.isRetry ? '🛠️ Fixed it!' : PRAISE[(run.position + answered) % PRAISE.length]}</Fx></strong>
             </>
           ) : (
             <>
-              <strong>🤔 Not quite. The answer is {formatAnswer(feedback.correctAnswer, cur.item.choices)}.</strong>
+              <strong><Emoji e="🤔" /> Not quite. The answer is {formatAnswer(feedback.correctAnswer, cur.item.choices)}.</strong>
               <ol>{feedback.explanation.map((s, i) => <li key={i}>{s}</li>)}</ol>
               {feedback.requeued && <p className="small muted">You’ll get another one like this soon.</p>}
-              <button className="btn primary big" onClick={acknowledge} data-testid="got-it">Got it 👍</button>
+              <button className="btn primary big" onClick={acknowledge} data-testid="got-it">Got it <Emoji e="👍" /></button>
             </>
           )}
         </div>
@@ -213,16 +214,16 @@ function Completion({ run, result, onHome, onJobs }: { run: ShiftRow; result: Co
     return (
       <div className="card hero celebrate stack" data-testid="placement-done">
         <Confetti />
-        <div className="big-emoji">{game.pack.story.guideEmoji}</div>
+        <div className="big-emoji"><Emoji e={game.pack.story.guideEmoji} /></div>
         <h2>Thanks! I found some jobs for you.</h2>
         {result.unlocked.length > 0 && (
           <p>
             You can start as:{' '}
-            {result.unlocked.map((id) => game.pack.careers.find((c) => c.id === id)!).map((c) => `${c.emoji} ${c.name}`).join(', ')}
+            <Fx>{result.unlocked.map((id) => game.pack.careers.find((c) => c.id === id)!).map((c) => `${c.emoji} ${c.name}`).join(', ')}</Fx>
           </p>
         )}
         <p className="muted small">I’ll check your other skills during your first shifts.</p>
-        <button className="btn primary big" onClick={onJobs}>See the job board 💼</button>
+        <button className="btn primary big" onClick={onJobs}>See the job board <Emoji e="💼" /></button>
       </div>
     );
   }
@@ -231,33 +232,33 @@ function Completion({ run, result, onHome, onJobs }: { run: ShiftRow; result: Co
       <Confetti count={result.promotions.length || result.purchased ? 120 : 60} />
       {result.promotions.map((pr) => (
         <div key={pr.rankName} className="card center celebrate">
-          <div className="big-emoji">🎉</div>
+          <div className="big-emoji"><Emoji e="🎉" /></div>
           <h2>Promotion! You are now a {pr.rankName}.</h2>
           <p>More pay every shift.</p>
         </div>
       ))}
       {result.unlocked.length > 0 && (
         <div className="card center celebrate">
-          <div className="big-emoji">🔓</div>
+          <div className="big-emoji"><Emoji e="🔓" /></div>
           <h3>New job unlocked: {result.unlocked.map((id) => game.pack.careers.find((c) => c.id === id)!.name).join(', ')}</h3>
         </div>
       )}
       {result.purchased && (
         <div className="card center celebrate">
-          <div className="big-emoji">🔑</div>
+          <div className="big-emoji"><Emoji e="🔑" /></div>
           <h2>You bought: {result.purchased}!</h2>
         </div>
       )}
       {p && (
         <div className="card hued payslip" data-testid="payslip">
-          <h2>🧾 Payslip</h2>
-          <p className="muted">{career?.emoji} {run.kind === 'shift' ? career?.ranks[run.rankIndex].name : 'Mission'} · {p.firstTryCorrect} of {p.firstTryTotal} right first try</p>
+          <h2><Emoji e="🧾" /> Payslip</h2>
+          <p className="muted"><Emoji e={career?.emoji} /> {run.kind === 'shift' ? career?.ranks[run.rankIndex].name : 'Mission'} · {p.firstTryCorrect} of {p.firstTryTotal} right first try</p>
           {run.items.some((i) => i.isRetry && i.answered?.correct) && (
             <p className="small">{'✔'.repeat(run.items.filter((i) => i.isRetry && i.answered?.correct).length)} Fixed it! You got {run.items.filter((i) => i.isRetry && i.answered?.correct).length === 1 ? 'a second try' : 'second tries'} right.</p>
           )}
           <div className="line"><span>{p.reviewRate ? 'Review rate (you’ve mastered this job!)' : 'Base wage'}</span><span>{formatMoney(p.baseCents)}</span></div>
           {p.accuracyBonusCents > 0 && <div className="line"><span>Accuracy bonus</span><span>+{formatMoney(p.accuracyBonusCents)}</span></div>}
-          {p.punctualBonusCents > 0 && <div className="line"><span>Punctual bonus ⏰</span><span>+{formatMoney(p.punctualBonusCents)}</span></div>}
+          {p.punctualBonusCents > 0 && <div className="line"><span>Punctual bonus <Emoji e="⏰" /></span><span>+{formatMoney(p.punctualBonusCents)}</span></div>}
           {p.cappedCents > 0 && <div className="line"><span>Paid out for today</span><span>−{formatMoney(p.cappedCents)}</span></div>}
           <div className="line total"><span>You earned</span><span>{formatMoney(p.paidCents)}</span></div>
           {p.reviewRate && <p className="small muted">Try a new job or a higher rank for full pay.</p>}
@@ -265,11 +266,11 @@ function Completion({ run, result, onHome, onJobs }: { run: ShiftRow; result: Co
         </div>
       )}
       {result.badges.filter((b) => !result.promotions.some((x) => x.rankName === b)).map((b) => (
-        <div key={b} className="card center celebrate"><div className="big-emoji">🏅</div><h3>{b}</h3></div>
+        <div key={b} className="card center celebrate"><div className="big-emoji"><Emoji e="🏅" /></div><h3><Fx>{b}</Fx></h3></div>
       ))}
       <div className="row">
-        <button className="btn primary big" onClick={onJobs}>💼 Back to the job board</button>
-        <button className="btn big" onClick={onHome}>🏠 Home</button>
+        <button className="btn primary big" onClick={onJobs}><Emoji e="💼" /> Back to the job board</button>
+        <button className="btn big" onClick={onHome}><Emoji e="🏠" /> Home</button>
       </div>
     </div>
   );

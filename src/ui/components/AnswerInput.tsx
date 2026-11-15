@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Item, Response } from '../../engine/types';
+import { Emoji } from '../components/Emoji';
 
 interface Props {
   item: Item;
@@ -147,7 +148,7 @@ function Pad({ item, disabled, onSubmit }: Props) {
             <button key={i} className={`btn ${k === '0' ? 'wide' : ''}`} onClick={() => press(k)} disabled={disabled} data-testid={`key-${k}`}>{k}</button>
           ),
         )}
-        <button className="btn good wide" onClick={submit} disabled={disabled || !build()} data-testid="submit">✔ Submit</button>
+        <button className="btn good wide" onClick={submit} disabled={disabled || !build()} data-testid="submit"><Emoji e="✔" /> Submit</button>
       </div>
     </div>
   );

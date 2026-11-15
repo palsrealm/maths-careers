@@ -8,6 +8,7 @@ import { Jobs } from './screens/Jobs';
 import { RunScreen } from './screens/RunScreen';
 import { Goals, Shop } from './screens/Shop';
 import { Parent } from './screens/Parent';
+import { Emoji, Fx } from './components/Emoji';
 
 export function App() {
   const { screen, go, profileId, toast } = useApp();
@@ -49,7 +50,7 @@ export function App() {
       {screen.name === 'shop' && <Shop />}
       {screen.name === 'goals' && <Goals />}
       {screen.name === 'parent' && <Parent />}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className="toast" role="status"><Fx>{toast}</Fx></div>}
     </div>
   );
 }
@@ -59,11 +60,11 @@ function TopBar() {
   const { data } = useAsync(async () => ({ balance: await game.balance(profileId!), profile: await game.profile(profileId!) }), [profileId, screen]);
   return (
     <div className="topbar">
-      <button className="btn" onClick={() => go({ name: 'home' })} aria-label="Home" data-testid="home">🏠</button>
-      <div className="title"><span className="logo">🏙️</span> <span className="grad">Maths Careers</span></div>
+      <button className="btn" onClick={() => go({ name: 'home' })} aria-label="Home" data-testid="home"><Emoji e="🏠" /></button>
+      <div className="title"><span className="logo"><Emoji e="🏙️" /></span> <span className="grad">Maths Careers</span></div>
       <span className="wallet" data-testid="wallet">{data ? formatMoney(data.balance) : '…'}</span>
-      <button className="btn ghost" onClick={() => go({ name: 'profiles' })} aria-label="Switch player">{data?.profile.avatar ?? '🙂'}</button>
-      <button className="btn ghost small" onClick={() => go({ name: 'parent' })} aria-label="Parents">⚙️</button>
+      <button className="btn ghost" onClick={() => go({ name: 'profiles' })} aria-label="Switch player"><Emoji e={data?.profile.avatar ?? '🙂'} /></button>
+      <button className="btn ghost small" onClick={() => go({ name: 'parent' })} aria-label="Parents"><Emoji e="⚙️" /></button>
     </div>
   );
 }

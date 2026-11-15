@@ -3,6 +3,7 @@ import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
 import { hueVar } from '../components/Fun';
+import { Emoji } from '../components/Emoji';
 
 export function Shop() {
   const { profileId, notify, refresh } = useApp();
@@ -37,19 +38,19 @@ export function Shop() {
     return (
       <div key={l.key} className="card hued stack" style={hueVar(l.item.kind === 'wishlist' ? '--c4' : '--c6')} data-testid={`item-${l.item.id}`}>
         <div className="row" style={{ flexWrap: 'nowrap' }}>
-          <span className="emoji-badge">{l.item.emoji}</span>
+          <span className="emoji-badge"><Emoji e={l.item.emoji} /></span>
           <div>
             <strong>{l.name}</strong>
             <div className="row" style={{ gap: 6 }}>
               <span className="pill accent">{formatMoney(price)}</span>
               {l.previousModel && <span className="pill good">Last model: now {formatMoney(l.priceCents)}</span>}
-              {locked && <span className="pill primary">🔒 Price locked</span>}
+              {locked && <span className="pill primary"><Emoji e="🔒" /> Price locked</span>}
               {owned && <span className="pill">Owned</span>}
             </div>
           </div>
         </div>
         <div className="row">
-          <button className="btn good" disabled={short > 0} onClick={() => buy(l.key, l.name)}>🛒 Buy</button>
+          <button className="btn good" disabled={short > 0} onClick={() => buy(l.key, l.name)}><Emoji e="🛒" /> Buy</button>
           {l.item.kind === 'wishlist' && !locked && short > 0 && (
             <button
               className="btn"
@@ -59,7 +60,7 @@ export function Shop() {
                 refresh();
               }}
             >
-              🎯 Save for this
+              <Emoji e="🎯" /> Save for this
             </button>
           )}
           {short > 0 && <span className="small muted">{formatMoney(short)} more</span>}
@@ -70,11 +71,11 @@ export function Shop() {
 
   return (
     <div className="stack">
-      <h1>🛍️ Shop</h1>
+      <h1><Emoji e="🛍️" /> Shop</h1>
       <p className="muted">Treats are quick rewards. Wishlist items take a few days of saving. Set one as your savings goal to lock its price.</p>
-      <h2>💖 Wishlist</h2>
+      <h2><Emoji e="💖" /> Wishlist</h2>
       <div className="grid">{wish.map(card)}</div>
-      <h2>🍭 Treats</h2>
+      <h2><Emoji e="🍭" /> Treats</h2>
       <div className="grid">{treats.map(card)}</div>
     </div>
   );
@@ -106,7 +107,7 @@ export function Goals() {
   };
   return (
     <div className="stack">
-      <h1>🎯 Life goals</h1>
+      <h1><Emoji e="🎯" /> Life goals</h1>
       <p className="muted">Big purchases are maths missions. When you start one, its price is set aside. Wrong steps just get a new try. You never lose money.</p>
       <div className="grid">
         {data.goals.map((g) => {
@@ -114,7 +115,7 @@ export function Goals() {
           return (
             <div key={g.mission.id} className="card hued stack" style={hueVar('--c2')} data-testid={`goal-${g.mission.id}`}>
               <div className="row" style={{ flexWrap: 'nowrap' }}>
-                <span className="emoji-badge">{g.mission.emoji}</span>
+                <span className="emoji-badge"><Emoji e={g.mission.emoji} /></span>
                 <div>
                   <h3 style={{ margin: 0 }}>{g.mission.name}</h3>
                   <div className="small muted">{g.mission.intro}</div>
@@ -133,12 +134,12 @@ export function Goals() {
               ) : (
                 g.tiers.map((t) => (
                   <div key={t.listing.key} className="row">
-                    <span style={{ fontSize: '1.5rem' }}>{t.listing.item.emoji}</span>
+                    <span style={{ fontSize: '1.8rem' }}><Emoji e={t.listing.item.emoji} /></span>
                     <div style={{ flex: 1, minWidth: 140 }}>
                       <div><strong>{t.listing.name}</strong> {t.listing.previousModel && <span className="pill good">last model</span>}</div>
                       <div className="small muted">
                         {formatMoney(t.priceCents)}
-                        {t.locked && ' · 🔒 locked'}
+                        {t.locked && <> · <Emoji e="🔒" /> locked</>}
                         {t.owned ? ' · owned' : t.shortCents > 0 ? ` · You need ${formatMoney(t.shortCents)} more — about ${t.shifts} shift${t.shifts === 1 ? '' : 's'}` : ''}
                       </div>
                     </div>
@@ -151,7 +152,7 @@ export function Goals() {
                           refresh();
                         }}
                       >
-                        🎯 Goal
+                        <Emoji e="🎯" /> Goal
                       </button>
                     )}
                     <button className="btn primary" disabled={!skillsReady || t.shortCents > 0 || t.owned} onClick={() => start(g.mission.id, t.listing.key)}>

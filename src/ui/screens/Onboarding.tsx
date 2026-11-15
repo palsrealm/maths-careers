@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
 import { hueVar } from '../components/Fun';
+import { Emoji, Fx } from '../components/Emoji';
 
 const AVATARS = ['🧑🏻', '🧑🏽', '🧑🏿', '👩🏻', '👩🏽', '👩🏿', '👨🏻', '👨🏽', '👨🏿', '🧑🏼‍🦰', '👩🏼‍🦱', '🧑🏾‍🦱'];
 
@@ -12,7 +13,7 @@ export function ProfilesScreen() {
   return (
     <div className="stack" style={{ maxWidth: 560, margin: '40px auto', width: '100%' }}>
       <div className="center">
-        <div className="big-emoji float" style={{ fontSize: '5rem' }}>🏙️</div>
+        <div className="big-emoji float" style={{ fontSize: '5rem' }}><Emoji e="🏙️" /></div>
         <h1 style={{ fontSize: '2.6rem' }}>Maths Careers</h1>
         <p className="muted">Find a job in Toronto. Earn money. Build your life.</p>
       </div>
@@ -26,7 +27,7 @@ export function ProfilesScreen() {
             go(p.onboarded ? { name: 'home' } : { name: 'onboarding' });
           }}
         >
-          <span style={{ fontSize: '1.8rem' }}>{p.avatar}</span> {p.name}
+          <span style={{ fontSize: '1.8rem' }}><Emoji e={p.avatar} /></span> {p.name}
         </button>
       ))}
       <button
@@ -37,7 +38,7 @@ export function ProfilesScreen() {
         }}
         data-testid="new-player"
       >
-        {profiles.length ? '✨ New player' : '🚀 Start'}
+        <Fx>{profiles.length ? '✨ New player' : '🚀 Start'}</Fx>
       </button>
       <button className="btn ghost small" onClick={() => go({ name: 'parent' })}>Parents</button>
     </div>
@@ -60,7 +61,7 @@ export function Onboarding() {
     const p = story.panels[panel];
     return (
       <div className="card hued hero stack" style={{ ...hueVar(['--c3', '--c4', '--c2', '--c6', '--c1'][panel % 5]), maxWidth: 560, margin: '40px auto', width: '100%' }}>
-        <div key={panel} className="big-emoji float" style={{ fontSize: '5rem' }}>{p.emoji}</div>
+        <div key={panel} className="big-emoji float" style={{ fontSize: '5rem' }}><Emoji e={p.emoji} /></div>
         <h1>{p.title}</h1>
         <p>{p.text}</p>
         <div className="row" style={{ justifyContent: 'center' }}>
@@ -84,7 +85,7 @@ export function Onboarding() {
         </label>
         <div className="row">
           {AVATARS.map((a) => (
-            <button key={a} className={`btn ${a === avatar ? 'selected' : ''}`} style={{ fontSize: '1.8rem' }} onClick={() => setAvatar(a)} aria-label="Pick avatar">{a}</button>
+            <button key={a} className={`btn ${a === avatar ? 'selected' : ''}`} style={{ fontSize: '2.2rem', padding: 8 }} onClick={() => setAvatar(a)} aria-label="Pick avatar"><Emoji e={a} /></button>
           ))}
         </div>
         <button
@@ -113,7 +114,7 @@ export function Onboarding() {
     return (
       <div className="card hued stack" style={{ ...hueVar('--c2'), maxWidth: 640, margin: '24px auto', width: '100%' }}>
         <div className="guide-row">
-          <span className="big-emoji float">{story.guideEmoji}</span>
+          <span className="big-emoji float"><Emoji e={story.guideEmoji} /></span>
           <div className="speech">
             <strong>{story.guideName}, career guide</strong>
             <p className="small" style={{ margin: 0 }}>{q === 0 ? 'Welcome to the Toronto Career Centre! First, tell me about you.' : 'Great. Next one!'}</p>
@@ -123,7 +124,7 @@ export function Onboarding() {
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))' }}>
           {question.options.map((o) => (
             <button key={o.id} className={`btn tile ${picked.includes(o.id) ? 'selected' : ''}`} onClick={() => toggle(o.id)} data-testid={`opt-${o.id}`}>
-              <span className="big-emoji">{o.emoji}</span>
+              <span className="big-emoji"><Emoji e={o.emoji} /></span>
               {o.label}
             </button>
           ))}
@@ -148,7 +149,7 @@ export function Onboarding() {
 
   return (
     <div className="card hued hero stack" style={{ ...hueVar('--c2'), maxWidth: 560, margin: '40px auto', width: '100%' }}>
-      <div className="big-emoji float" style={{ fontSize: '4.5rem' }}>{story.guideEmoji}</div>
+      <div className="big-emoji float" style={{ fontSize: '4.5rem' }}><Emoji e={story.guideEmoji} /></div>
       <h2>Now a few maths questions</h2>
       <p>{story.guideName}: “Employers want to know what you can already do. Answer what you can. It takes about 5 minutes, and there’s no timer.”</p>
       <button
@@ -160,7 +161,7 @@ export function Onboarding() {
           go({ name: 'run', runId: run.id });
         }}
       >
-        I’m ready! 🙌
+        I’m ready! <Emoji e="🙌" />
       </button>
     </div>
   );

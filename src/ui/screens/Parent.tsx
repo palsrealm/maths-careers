@@ -3,6 +3,7 @@ import { formatAnswer, formatMoney } from '../../engine/answers';
 import type { Item } from '../../engine/types';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
+import { Emoji } from '../components/Emoji';
 
 export function Parent() {
   const [ok, setOk] = useState(false);
@@ -52,7 +53,7 @@ function ParentPanel({ needsPin }: { needsPin: boolean }) {
         <h3>Profiles</h3>
         <div className="row">
           {profiles?.map((p) => (
-            <button key={p.id} className={`btn ${p.id === pid ? 'selected' : ''}`} onClick={() => setSel(p.id)}>{p.avatar} {p.name}</button>
+            <button key={p.id} className={`btn ${p.id === pid ? 'selected' : ''}`} onClick={() => setSel(p.id)}><Emoji e={p.avatar} /> {p.name}</button>
           ))}
         </div>
         <ImportExport pid={pid} onChange={() => { reload(); refresh(); }} />
@@ -80,10 +81,10 @@ function ImportExport({ pid, onChange }: { pid: string | null; onChange(): void 
           URL.revokeObjectURL(a.href);
         }}
       >
-        ⬇ Export backup
+        <Emoji e="⬇" /> Export backup
       </button>
       <label className="btn">
-        ⬆ Import backup
+        <Emoji e="⬆" /> Import backup
         <input
           type="file"
           accept="application/json"
@@ -130,7 +131,7 @@ function ChildReport({ pid, onDeleted }: { pid: string; onDeleted(): void }) {
     <>
       <div className="card stack">
         <div className="row">
-          <h2 style={{ margin: 0 }}>{profile.avatar} {profile.name}</h2>
+          <h2 style={{ margin: 0 }}><Emoji e={profile.avatar} /> {profile.name}</h2>
           <span className="spacer" />
           <span className="pill accent">Wallet {formatMoney(data.balance)}</span>
         </div>
@@ -229,7 +230,7 @@ function ChildReport({ pid, onDeleted }: { pid: string; onDeleted(): void }) {
                 <td>{a.correct ? '✔' : '✗'}</td>
                 <td>{game.graph.byId.get(a.skillId)?.name}</td>
                 <td className="small muted">{a.slot}{a.isRetry ? ' (retry)' : ''}</td>
-                <td className="small">{(a.responseMs / 1000).toFixed(1)} s{a.readAloudUsed ? ' 🔈' : ''}</td>
+                <td className="small">{(a.responseMs / 1000).toFixed(1)} s{a.readAloudUsed ? <Emoji e="🔈" /> : ''}</td>
               </tr>
             ))}
           </tbody>

@@ -2,6 +2,7 @@ import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
 import { hueVar } from '../components/Fun';
+import { Emoji, Fx } from '../components/Emoji';
 
 export function Home() {
   const { profileId, go } = useApp();
@@ -29,36 +30,36 @@ export function Home() {
   return (
     <div className="stack">
       <div className="greeting">
-        <span className="avatar">{data.profile.avatar}</span>
+        <span className="avatar"><Emoji e={data.profile.avatar} /></span>
         <div>
-          <h1 style={{ margin: 0 }}>Hi, {data.profile.name}! 👋</h1>
-          <span className={`pill ${data.punctual ? 'good' : 'accent'}`}>{data.punctual ? '⏰ Punctual this week: +5% pay on every shift' : '⏰ Work 4 days this week to be Punctual'}</span>
+          <h1 style={{ margin: 0 }}>Hi, {data.profile.name}! <Emoji e="👋" /></h1>
+          <span className={`pill ${data.punctual ? 'good' : 'accent'}`}><Fx>{data.punctual ? '⏰ Punctual this week: +5% pay on every shift' : '⏰ Work 4 days this week to be Punctual'}</Fx></span>
         </div>
       </div>
 
       {data.active && data.active.kind !== 'placement' && (
         <button className="btn accent block big" onClick={() => go({ name: 'run', runId: data.active!.id })} data-testid="resume">
-          ▶ Continue your {data.active.kind === 'shift' ? 'shift' : 'mission'} ({data.active.position} / {data.active.items.length})
+          <Emoji e="▶" /> Continue your {data.active.kind === 'shift' ? 'shift' : 'mission'} ({data.active.position} / {data.active.items.length})
         </button>
       )}
 
       <div className="home-scene" aria-label="Your home">
-        <span title={home?.name ?? 'Staying at a hostel'}>{home?.emoji ?? '🛏️'}</span>
-        {things.slice(-14).map((t, i) => <span key={i} title={t!.name}>{t!.emoji}</span>)}
+        <span title={home?.name ?? 'Staying at a hostel'}><Emoji e={home?.emoji ?? '🛏️'} /></span>
+        {things.slice(-14).map((t, i) => <span key={i} title={t!.name}><Emoji e={t!.emoji} /></span>)}
         <span className="spacer" />
-        {car && <span title={car.name}>{car.emoji}</span>}
+        {car && <span title={car.name}><Emoji e={car.emoji} /></span>}
       </div>
       <p className="small muted" style={{ marginTop: -8 }}>{home ? `Home: ${home.name}` : 'You’re staying at a hostel for now. Rent an apartment from Life goals.'}</p>
 
       <div className="tiles">
-        <button className="btn tile" style={hueVar('--c3')} onClick={() => go({ name: 'jobs' })} data-testid="go-jobs"><span className="big-emoji">💼</span>Job board</button>
-        <button className="btn tile" style={hueVar('--c4')} onClick={() => go({ name: 'shop' })} data-testid="go-shop"><span className="big-emoji">🛍️</span>Shop</button>
-        <button className="btn tile" style={hueVar('--c2')} onClick={() => go({ name: 'goals' })} data-testid="go-goals"><span className="big-emoji">🎯</span>Life goals</button>
+        <button className="btn tile" style={hueVar('--c3')} onClick={() => go({ name: 'jobs' })} data-testid="go-jobs"><span className="big-emoji"><Emoji e="💼" /></span>Job board</button>
+        <button className="btn tile" style={hueVar('--c4')} onClick={() => go({ name: 'shop' })} data-testid="go-shop"><span className="big-emoji"><Emoji e="🛍️" /></span>Shop</button>
+        <button className="btn tile" style={hueVar('--c2')} onClick={() => go({ name: 'goals' })} data-testid="go-goals"><span className="big-emoji"><Emoji e="🎯" /></span>Life goals</button>
       </div>
 
       {goalItem && data.lock && (
         <div className="card sunny">
-          <h3>🎯 Saving for: {goalItem.emoji} {goalItem.name}</h3>
+          <h3><Emoji e="🎯" /> Saving for: <Emoji e={goalItem.emoji} /> {goalItem.name}</h3>
           <div className="progress gold"><div style={{ width: `${Math.min(100, (data.balance / data.lock.lockedPriceCents) * 100)}%` }} /></div>
           <p className="small muted">{formatMoney(data.balance)} of {formatMoney(data.lock.lockedPriceCents)}</p>
         </div>
@@ -66,7 +67,7 @@ export function Home() {
 
       {data.profile.savingsTracker && (
         <div className="card hued" style={hueVar('--c5')}>
-          <h3>🧾 Savings tracker</h3>
+          <h3><Emoji e="🧾" /> Savings tracker</h3>
           <table className="data">
             <tbody>
               {data.tx.filter((t) => t.amountCents !== 0).slice(0, 8).map((t) => (
@@ -82,15 +83,15 @@ export function Home() {
       )}
 
       <div className="card hued" style={hueVar('--c6')}>
-        <h3>🏅 Badge wall</h3>
+        <h3><Emoji e="🏅" /> Badge wall</h3>
         {data.badges.length === 0 ? (
           <p className="muted">Finish shifts to earn promotions and awards.</p>
         ) : (
-          <div className="badges">{data.badges.map((b) => <span key={b.id} className="pill accent">{b.label}</span>)}</div>
+          <div className="badges">{data.badges.map((b) => <span key={b.id} className="pill accent"><Fx>{b.label}</Fx></span>)}</div>
         )}
         <div className="row" style={{ marginTop: 10 }}>
           {game.pack.capstones.map((c) => (
-            <span key={c.id} className="pill" title={c.blurb}>🔒 {c.emoji} {c.name}</span>
+            <span key={c.id} className="pill" title={c.blurb}><Emoji e="🔒" /> <Emoji e={c.emoji} /> {c.name}</span>
           ))}
         </div>
       </div>

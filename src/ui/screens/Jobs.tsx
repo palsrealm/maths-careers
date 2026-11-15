@@ -3,6 +3,7 @@ import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
 import { hueStyle } from '../components/Fun';
+import { Emoji } from '../components/Emoji';
 
 export function Jobs() {
   const { profileId, go, notify } = useApp();
@@ -31,21 +32,21 @@ export function Jobs() {
 
   return (
     <div className="stack">
-      <h1>💼 Job board</h1>
+      <h1><Emoji e="💼" /> Job board</h1>
       <p className="muted">Pick a job for a 15-task shift. Switch jobs any time for easier or harder work.</p>
       <div className="grid">
         {sorted.map((v) => (
           <div key={v.career.id} className="card hued stack" style={{ ...hueStyle(v.career.id), opacity: v.unlocked ? 1 : 0.8 }} data-testid={`career-${v.career.id}`}>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <span className="emoji-badge">{v.career.emoji}</span>
+              <span className="emoji-badge"><Emoji e={v.career.emoji} /></span>
               <div>
                 <h3 style={{ margin: 0 }}>{v.career.name}</h3>
                 <div className="small muted">{v.career.blurb}</div>
               </div>
             </div>
             <div className="row">
-              {v.unlocked ? <span className="pill hue">{v.career.ranks[v.rank].name}</span> : <span className="pill">🔒 Locked</span>}
-              {v.suggested && <span className="pill accent">⭐ Suggested for you</span>}
+              {v.unlocked ? <span className="pill hue">{v.career.ranks[v.rank].name}</span> : <span className="pill"><Emoji e="🔒" /> Locked</span>}
+              {v.suggested && <span className="pill accent"><Emoji e="⭐" /> Suggested for you</span>}
               {v.reviewRate && <span className="pill">Mastered: review pay</span>}
             </div>
             <div className="ladder">
@@ -104,8 +105,8 @@ export function Jobs() {
                   }}
                   title={m.available ? '' : 'Unlocks at Senior rank'}
                 >
-                  {m.emoji} {m.name} · {m.completed ? 'replay (review pay)' : formatMoney(m.payCents)}
-                  {!m.available && ' 🔒 Senior'}
+                  <Emoji e={m.emoji} /> {m.name} · {m.completed ? 'replay (review pay)' : formatMoney(m.payCents)}
+                  {!m.available && <> <Emoji e="🔒" /> Senior</>}
                 </button>
               ))}
           </div>
@@ -113,13 +114,13 @@ export function Jobs() {
         {game.pack.capstones.map((c) => (
           <div key={c.id} className="card stack" style={{ opacity: 0.8, borderStyle: 'dashed' }}>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <span className="emoji-badge">{c.emoji}</span>
+              <span className="emoji-badge"><Emoji e={c.emoji} /></span>
               <div>
                 <h3 style={{ margin: 0 }}>{c.name}</h3>
                 <div className="small muted">{c.blurb}</div>
               </div>
             </div>
-            <span className="pill">🔒 Master every skill to unlock</span>
+            <span className="pill"><Emoji e="🔒" /> Master every skill to unlock</span>
           </div>
         ))}
       </div>
