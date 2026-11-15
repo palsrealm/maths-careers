@@ -4,7 +4,8 @@ async function answerCurrent(page: Page, correct = true) {
   // Reads the current item through the test hook, then answers with the on-screen pad.
   const item = await page.evaluate(async () => {
     const { game, useApp } = (window as any).__mc;
-    const run = await game.activeRun(useApp.getState().profileId);
+    const pid = useApp.getState().profileId;
+    const run = (await game.activeRun(pid)) ?? (await game.activePlacementRun(pid));
     return run?.items[run.position]?.item ?? null;
   });
   if (!item) return false;
@@ -61,7 +62,9 @@ test('onboarding → placement → shift → payslip, then offline reload keeps 
     await page.getByTestId('prompt').waitFor();
     const correct = i % 7 !== 3;
     await answerCurrent(page, correct);
-    if (!correct) await page.getByTestId('got-it').tap();
+    // A wrong placement item gets neutral feedback (no "Got it"); a wrong job task shows the explanation.
+    const gotIt = page.getByTestId('got-it');
+    if (!correct && (await gotIt.waitFor({ timeout: 1500 }).then(() => true, () => false))) await gotIt.tap();
     else await page.waitForTimeout(950);
   }
   await expect(page.getByTestId('payslip')).toBeVisible();
