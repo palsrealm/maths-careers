@@ -175,12 +175,17 @@ export class Game {
 
   /** Round 1 (or a parent re-run) runs as its own sitting with the career guide. */
   async startPlacementSitting(profileId: string, mode: 'round1' | 'rerun'): Promise<ShiftRow> {
+    await this.cancelStaleRerun(profileId);
     const p = await this.profile(profileId);
     const states = await this.states(profileId);
     const st = startPlacement(mode, this.placementCtx(states), p.placement);
-    await this.db.profiles.update(profileId, { placement: st, placementPhase: mode });
+    await this.db.profiles.update(profileId, {
+      placement: st,
+      placementPhase: mode,
+      beforeRerun: mode === 'rerun' ? { placement: p.placement, placementPhase: p.placementPhase } : undefined,
+    });
     const now = await this.now(profileId);
-    const run: ShiftRow = { id: uid(), profileId, kind: 'placement', rankIndex: 0, items: [], position: 0, status: 'inProgress', startedAt: now, requeued: [] };
+    const run: ShiftRow = { id: uid(), profileId, kind: 'placement', placementMode: mode, rankIndex: 0, items: [], position: 0, status: 'inProgress', startedAt: now, requeued: [] };
     await this.db.shifts.put(run);
     await this.fillPlacementItem(run, st, profileId);
     return (await this.db.shifts.get(run.id))!;
@@ -192,8 +197,44 @@ export class Game {
     if (!next) return false;
     const item = this.makeItem(next, 2, states, profileId, run.id + run.items.length);
     run.items.push({ slot: 'placement', item, isRetry: false });
-    await this.db.shifts.put(run);
+    await this.saveRun(run);
     return true;
+  }
+
+  isRerun(run: ShiftRow): boolean {
+    return run.kind === 'placement' && run.placementMode === 'rerun';
+  }
+
+  /** Write a run only while it is still in progress (it may have been stopped or finished elsewhere). */
+  private async saveRun(run: ShiftRow): Promise<void> {
+    await this.db.transaction('rw', this.db.shifts, async () => {
+      const cur = await this.db.shifts.get(run.id);
+      if (cur && cur.status !== 'inProgress') throw new Error('Run is not in progress');
+      await this.db.shifts.put(run);
+    });
+  }
+
+  /** Load a run and fix a current slot that has no item yet (e.g. the app closed mid-answer). */
+  async repairRun(runId: string): Promise<ShiftRow | undefined> {
+    const run = await this.db.shifts.get(runId);
+    if (!run || run.status !== 'inProgress') return run;
+    const cur = run.items[run.position];
+    if (cur && !cur.item) {
+      if (run.kind === 'placement') {
+        run.items.splice(run.position);
+        const p = await this.profile(run.profileId);
+        if (!p.placement || !(await this.fillPlacementItem(run, p.placement, run.profileId))) await this.saveRun(run);
+      } else {
+        await this.ensureCurrentItem(run);
+      }
+    }
+    return this.db.shifts.get(runId);
+  }
+
+  /** A placement sitting left unfinished is stopped; a parent re-run restores the old placement. */
+  private async cancelStaleRerun(profileId: string) {
+    const rows = await this.db.shifts.where('[profileId+status]').equals([profileId, 'inProgress']).toArray();
+    for (const r of rows.filter((x) => x.kind === 'placement' && x.placementMode === 'rerun')) await this.abandonRun(r.id);
   }
 
   // ---------- items ----------
@@ -298,14 +339,21 @@ export class Game {
 
   // ---------- shifts ----------
 
+  /** The shift or mission to resume. Placement sittings are found with activePlacementRun. */
   async activeRun(profileId: string): Promise<ShiftRow | undefined> {
     const rows = await this.db.shifts.where('[profileId+status]').equals([profileId, 'inProgress']).toArray();
-    return rows.sort((a, b) => b.startedAt - a.startedAt)[0];
+    return rows.filter((r) => r.kind !== 'placement').sort((a, b) => b.startedAt - a.startedAt)[0];
+  }
+
+  async activePlacementRun(profileId: string): Promise<ShiftRow | undefined> {
+    const rows = await this.db.shifts.where('[profileId+status]').equals([profileId, 'inProgress']).toArray();
+    return rows.filter((r) => r.kind === 'placement').sort((a, b) => b.startedAt - a.startedAt)[0];
   }
 
   async startShift(profileId: string, careerId: string): Promise<ShiftRow> {
     const existing = await this.activeRun(profileId);
-    if (existing && existing.kind !== 'placement') return existing;
+    if (existing) return existing;
+    await this.cancelStaleRerun(profileId);
     const p = await this.profile(profileId);
     const states = await this.states(profileId);
     const progress = await this.progress(profileId);
@@ -354,7 +402,7 @@ export class Game {
       cur.slot = 'review';
       cur.item = this.dress(this.makeItem(pick, this.graph.byId.get(pick)!.difficultyLevels, states, run.profileId, `${run.id}r${run.position}`), career, run.rankIndex, p.interests);
     }
-    await this.db.shifts.put(run);
+    await this.saveRun(run);
   }
 
   async run(id: string): Promise<ShiftRow> {
@@ -381,6 +429,7 @@ export class Game {
     if (run.status !== 'inProgress') throw new Error('Run is not in progress');
     const cur = run.items[run.position];
     if (!cur?.item) throw new Error('No current item');
+    if (cur.answered) throw new Error('Already answered');
     const profileId = run.profileId;
     const now = await this.now(profileId);
     const settings = await this.settings();
@@ -435,11 +484,11 @@ export class Game {
       if (run.kind === 'placement') {
         if (more) {
           run.position++;
-          await this.db.shifts.put(run);
+          await this.saveRun(run);
           await this.fillPlacementItem(run, st, profileId);
         } else {
           run.position = run.items.length;
-          await this.db.shifts.put(run);
+          await this.saveRun(run);
         }
         return { correct, correctAnswer: cur.item.answer, explanation: skill.explain(cur.item).steps, finished: !more, requeued: false };
       }
@@ -474,7 +523,7 @@ export class Game {
       }
     }
     run.position++;
-    await this.db.shifts.put(run);
+    await this.saveRun(run);
     await this.ensureCurrentItem(run);
     return { correct, correctAnswer: cur.item.answer, explanation: skill.explain(cur.item).steps, finished: run.position >= run.items.length, requeued };
   }
@@ -531,16 +580,22 @@ export class Game {
 
   /** Finish a shift or mission: pay, promotions, unlocks, badges. */
   async complete(runId: string): Promise<CompletionResult> {
-    const run = await this.run(runId);
-    if (run.status !== 'inProgress') return { promotions: [], unlocked: [], badges: [] };
-    if (run.position < run.items.length && run.kind !== 'placement') throw new Error('Run is not finished');
+    const pre = await this.run(runId);
+    if (pre.status === 'inProgress' && pre.position < pre.items.length && pre.kind !== 'placement') throw new Error('Run is not finished');
+    const now = await this.now(pre.profileId);
+    // Claim the run: only one caller may complete it, and never after it was stopped.
+    const run = await this.db.transaction('rw', this.db.shifts, async () => {
+      const cur = await this.db.shifts.get(runId);
+      if (!cur || cur.status !== 'inProgress') return null;
+      const claimed: ShiftRow = { ...cur, status: 'completed', completedAt: now };
+      await this.db.shifts.put(claimed);
+      return claimed;
+    });
+    if (!run) return { promotions: [], unlocked: [], badges: [] };
     const profileId = run.profileId;
-    const now = await this.now(profileId);
     const settings = await this.settings();
     const states = await this.states(profileId);
     const result: CompletionResult = { promotions: [], unlocked: [], badges: [] };
-    run.status = 'completed';
-    run.completedAt = now;
     const career = this.pack.careers.find((c) => c.id === run.careerId);
     const firsts = run.items.filter((i) => !i.isRetry && i.slot !== 'placement' && i.answered);
     const firstCorrect = firsts.filter((i) => i.answered!.correct).length;
@@ -631,7 +686,8 @@ export class Game {
 
   async startCareerMission(profileId: string, careerId: string, missionId: string): Promise<ShiftRow> {
     const existing = await this.activeRun(profileId);
-    if (existing && existing.kind !== 'placement') return existing;
+    if (existing) return existing;
+    await this.cancelStaleRerun(profileId);
     const p = await this.profile(profileId);
     const states = await this.states(profileId);
     const progress = await this.progress(profileId);
@@ -675,15 +731,17 @@ export class Game {
     if (!item || item.kind === 'lifeGoal') return { ok: false, reason: 'Not for sale here' };
     const price = await this.priceFor(profileId, key);
     if (price === null) return { ok: false, reason: 'No longer sold' };
-    const bal = await this.balance(profileId);
-    if (bal < price) return { ok: false, reason: 'Not enough money yet' };
     const now = await this.now(profileId);
-    await this.db.transactions.add({ profileId, amountCents: -price, kind: 'purchase', ref: key, ts: now });
     const listing = listingsFor(item, now, (await this.settings()).economy).find((l) => l.key === key);
-    await this.db.inventory.add({ profileId, itemKey: key, itemId: item.id, name: listing?.name ?? item.name, acquiredAt: now });
-    const lock = await this.db.priceLocks.get(profileId);
-    if (lock?.itemKey === key) await this.db.priceLocks.delete(profileId);
-    return { ok: true };
+    // Check the balance and pay in one transaction, so a double tap cannot pay twice.
+    return this.db.transaction('rw', [this.db.transactions, this.db.inventory, this.db.priceLocks], async () => {
+      if ((await this.balance(profileId)) < price) return { ok: false, reason: 'Not enough money yet' };
+      await this.db.transactions.add({ profileId, amountCents: -price, kind: 'purchase', ref: key, ts: now });
+      await this.db.inventory.add({ profileId, itemKey: key, itemId: item.id, name: listing?.name ?? item.name, acquiredAt: now });
+      const lock = await this.db.priceLocks.get(profileId);
+      if (lock?.itemKey === key) await this.db.priceLocks.delete(profileId);
+      return { ok: true };
+    });
   }
 
   /** One savings goal at a time; switching releases the old lock. */
@@ -725,38 +783,49 @@ export class Game {
 
   async startLifeMission(profileId: string, missionId: string, tierKey?: string): Promise<ShiftRow> {
     const existing = await this.activeRun(profileId);
-    if (existing && existing.kind !== 'placement') return existing;
+    if (existing) return existing;
+    await this.cancelStaleRerun(profileId);
     const m = this.pack.lifeMissions.find((x) => x.id === missionId)!;
     const states = await this.states(profileId);
     if (!m.requiredSkills.every((id) => isSatisfied(states[id]?.status))) throw new Error('Skills not ready');
-    let reserved = 0;
     const now = await this.now(profileId);
-    if (tierKey) {
-      const price = await this.priceFor(profileId, tierKey);
-      if (price === null) throw new Error('Not on sale');
-      if ((await this.balance(profileId)) < price) throw new Error('Not enough money');
-      reserved = price;
-      // Starting a mission sets its price aside and freezes it.
-      await this.db.transactions.add({ profileId, amountCents: -price, kind: 'reserve', ref: tierKey, ts: now });
-    }
-    const p = await this.profile(profileId);
+    const price = tierKey ? await this.priceFor(profileId, tierKey) : 0;
+    if (price === null) throw new Error('Not on sale');
     const id = uid();
     const items: RunItem[] = m.steps.map((s, i) => ({ slot: 'mission', item: this.makeItem(s.skillId, s.difficulty, states, profileId, `${id}${i}`), isRetry: false, intro: s.intro }));
-    const run: ShiftRow = { id, profileId, kind: 'lifeMission', missionId, tierKey, reservedCents: reserved, rankIndex: 0, items, position: 0, status: 'inProgress', startedAt: now, requeued: [] };
-    void p;
-    await this.db.shifts.put(run);
-    return run;
+    const run: ShiftRow = { id, profileId, kind: 'lifeMission', missionId, tierKey, reservedCents: price, rankIndex: 0, items, position: 0, status: 'inProgress', startedAt: now, requeued: [] };
+    // Set the price aside and create the run together, so a double tap cannot reserve twice.
+    return this.db.transaction('rw', [this.db.transactions, this.db.shifts], async () => {
+      const open = (await this.db.shifts.where('[profileId+status]').equals([profileId, 'inProgress']).toArray()).find((r) => r.kind !== 'placement');
+      if (open) return open;
+      if (price > 0) {
+        if ((await this.balance(profileId)) < price) throw new Error('Not enough money');
+        await this.db.transactions.add({ profileId, amountCents: -price, kind: 'reserve', ref: tierKey!, ts: now });
+      }
+      await this.db.shifts.put(run);
+      return run;
+    });
   }
 
   /** Abandoning a life mission returns the money set aside. */
   async abandonRun(runId: string) {
-    const run = await this.run(runId);
-    if (run.status !== 'inProgress') return;
-    if (run.kind === 'shift') return; // shifts resume; they are never abandoned
-    run.status = 'abandoned';
-    await this.db.shifts.put(run);
-    if (run.kind === 'lifeMission' && run.reservedCents) {
-      await this.db.transactions.add({ profileId: run.profileId, amountCents: run.reservedCents, kind: 'release', ref: run.tierKey ?? run.id, ts: await this.now(run.profileId) });
+    const pre = await this.run(runId);
+    if (pre.kind === 'shift') return; // shifts resume; they are never abandoned
+    const now = await this.now(pre.profileId);
+    const run = await this.db.transaction('rw', [this.db.shifts, this.db.transactions], async () => {
+      const cur = await this.db.shifts.get(runId);
+      if (!cur || cur.status !== 'inProgress') return null;
+      await this.db.shifts.put({ ...cur, status: 'abandoned' });
+      if (cur.kind === 'lifeMission' && cur.reservedCents) {
+        await this.db.transactions.add({ profileId: cur.profileId, amountCents: cur.reservedCents, kind: 'release', ref: cur.tierKey ?? cur.id, ts: now });
+      }
+      return cur;
+    });
+    if (run?.kind === 'placement' && run.placementMode === 'rerun') {
+      const p = await this.profile(run.profileId);
+      if (p.placementPhase === 'rerun') {
+        await this.db.profiles.update(run.profileId, { placement: p.beforeRerun?.placement, placementPhase: p.beforeRerun?.placementPhase ?? 'done', beforeRerun: undefined });
+      }
     }
   }
 

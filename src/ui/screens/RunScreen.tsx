@@ -19,9 +19,36 @@ export function RunScreen({ runId }: { runId: string }) {
   const pendingNext = useRef<ShiftRow | null>(null);
   const { speak, speaking, supported, endedAt } = useSpeech();
 
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const finish = useCallback(async () => {
+    setBusy(true);
+    try {
+      const res = await game.complete(runId);
+      setDone(res);
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  }, [runId, refresh]);
+
+  // Load the run and repair it: a run whose last answer was saved but never completed is
+  // completed now; a slot left without an item gets one.
+  const [gone, setGone] = useState(false);
   useEffect(() => {
-    game.run(runId).then(setRun);
-  }, [runId]);
+    let live = true;
+    (async () => {
+      const r = await game.repairRun(runId);
+      if (!live) return;
+      if (!r || r.status !== 'inProgress') return setGone(true);
+      setRun(r);
+      if (r.position >= r.items.length) void finish();
+    })();
+    return () => {
+      live = false;
+    };
+  }, [runId, finish]);
 
   const cur = run?.items[run.position];
   useEffect(() => {
@@ -30,35 +57,35 @@ export function RunScreen({ runId }: { runId: string }) {
     endedAt.current = null;
   }, [cur?.item?.seed, run?.position, endedAt]);
 
-  const finish = useCallback(async () => {
-    setBusy(true);
-    const res = await game.complete(runId);
-    setDone(res);
-    setBusy(false);
-    refresh();
-  }, [runId, refresh]);
-
   const submit = useCallback(
     async (r: Response) => {
       if (!run || busy) return;
       setBusy(true);
-      const start = readAloud.current && endedAt.current ? endedAt.current : shownAt.current;
-      const ms = Math.max(0, Math.round(performance.now() - start));
-      const res = await game.answer(run.id, r, ms, readAloud.current);
-      const next = await game.run(run.id);
-      setBusy(false);
-      const placement = cur?.slot === 'placement';
-      if (res.correct || placement) {
-        setFeedback({ ...res, explanation: [] });
-        setTimeout(() => {
-          setFeedback(null);
-          setRun(next);
-          if (res.finished) void finish();
-        }, placement ? 500 : 800);
-      } else {
-        setFeedback(res);
-        setRun({ ...next, position: next.position - 1 });
-        pendingNext.current = next;
+      try {
+        const start = readAloud.current && endedAt.current ? endedAt.current : shownAt.current;
+        const ms = Math.max(0, Math.round(performance.now() - start));
+        const res = await game.answer(run.id, r, ms, readAloud.current);
+        const next = await game.run(run.id);
+        const placement = cur?.slot === 'placement';
+        if (res.correct || placement) {
+          setFeedback({ ...res, explanation: [] });
+          timer.current = setTimeout(() => {
+            setFeedback(null);
+            setRun(next);
+            if (res.finished) void finish();
+          }, placement ? 500 : 800);
+        } else {
+          setFeedback(res);
+          setRun({ ...next, position: next.position - 1 });
+          pendingNext.current = next;
+        }
+      } catch {
+        // The run changed elsewhere (stopped, finished in another tab): reload it.
+        const fresh = await game.repairRun(run.id);
+        if (!fresh || fresh.status !== 'inProgress') setGone(true);
+        else setRun(fresh);
+      } finally {
+        setBusy(false);
       }
     },
     [run, busy, cur?.slot, endedAt, finish],
@@ -73,6 +100,14 @@ export function RunScreen({ runId }: { runId: string }) {
   };
 
   if (done) return <Completion run={run!} result={done} onHome={() => go({ name: 'home' })} onJobs={() => go({ name: 'jobs' })} />;
+  if (gone) {
+    return (
+      <div className="card stack center">
+        <p>This one is already finished.</p>
+        <button className="btn primary" onClick={() => go({ name: 'home' })}>Home</button>
+      </div>
+    );
+  }
   if (!run || !cur?.item) return <div className="card">Loading…</div>;
 
   const career = game.pack.careers.find((c) => c.id === run.careerId);
@@ -140,16 +175,17 @@ export function RunScreen({ runId }: { runId: string }) {
       ) : (
         <AnswerInput item={cur.item} disabled={busy} onSubmit={submit} />
       )}
-      {(run.kind === 'lifeMission' || run.kind === 'careerMission') && !feedback && (
+      {(run.kind === 'lifeMission' || run.kind === 'careerMission' || (run.kind === 'placement' && game.isRerun(run))) && !feedback && !busy && (
         <button
           className="btn ghost small"
           onClick={async () => {
+            setBusy(true);
             await game.abandonRun(run.id);
             refresh();
-            go({ name: run.kind === 'lifeMission' ? 'goals' : 'jobs' });
+            go({ name: run.kind === 'lifeMission' ? 'goals' : run.kind === 'placement' ? 'parent' : 'jobs' });
           }}
         >
-          Stop mission{run.kind === 'lifeMission' && run.reservedCents ? ` (get ${formatMoney(run.reservedCents)} back)` : ''}
+          {run.kind === 'placement' ? 'Stop the re-run (keep the old placement)' : 'Stop mission'}{run.kind === 'lifeMission' && run.reservedCents ? ` (get ${formatMoney(run.reservedCents)} back)` : ''}
         </button>
       )}
     </div>

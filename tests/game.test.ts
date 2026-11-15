@@ -259,3 +259,76 @@ describe('in-shift placement', () => {
     expect(Object.values(states).filter((s) => s.status === 'unseen')).toHaveLength(0);
   });
 });
+
+describe('review fixes: stuck runs, races, re-runs', () => {
+  it('a run whose last answer was saved but never completed can be completed later', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    let run = await game.startShift(pid, c.career.id);
+    while (run.position < run.items.length) {
+      await game.answer(run.id, right(run.items[run.position].item!), 2000);
+      run = await game.run(run.id);
+    }
+    // App closed before complete(): the same run comes back and can be finished.
+    const again = await game.startShift(pid, c.career.id);
+    expect(again.id).toBe(run.id);
+    const repaired = await game.repairRun(run.id);
+    expect(repaired!.position).toBe(repaired!.items.length);
+    const res = await game.complete(run.id);
+    expect(res.payslip!.paidCents).toBeGreaterThan(0);
+    expect((await game.startShift(pid, c.career.id)).id).not.toBe(run.id);
+  });
+
+  it('stopping a life mission while its last answer saves never gives both the item and the refund', async () => {
+    const pid = await onboard(() => true);
+    const states = await game.states(pid);
+    for (const id of ['g4.money', 'g4.mul2x1', 'g4.compare']) await game.db.skillStates.put({ ...states[id], status: 'presumed', profileId: pid });
+    await game.db.transactions.add({ profileId: pid, amountCents: 200000, kind: 'bonus', ref: 'test', ts: now });
+    const coupe = (await game.lifeGoals(pid)).find((g) => g.mission.id === 'car')!.tiers.find((t) => t.listing.item.id === 'car-coupe')!;
+    let run = await game.startLifeMission(pid, 'car', coupe.listing.key);
+    while (run.position < run.items.length - 1) {
+      await game.answer(run.id, right(run.items[run.position].item!), 2000);
+      run = await game.run(run.id);
+    }
+    await Promise.allSettled([game.answer(run.id, right(run.items[run.position].item!), 2000), game.abandonRun(run.id)]);
+    await game.complete(run.id).catch(() => undefined);
+    const owned = (await game.inventory(pid)).some((i) => i.itemId === 'car-coupe');
+    const balance = await game.balance(pid);
+    expect(balance + (owned ? coupe.priceCents : 0)).toBe(200000);
+  });
+
+  it('a double tap on Buy pays only once', async () => {
+    const pid = await onboard(() => true);
+    const tee = (await game.shop(pid)).listings.find((l) => l.item.id === 'tshirt')!;
+    await game.db.transactions.add({ profileId: pid, amountCents: tee.priceCents + 500, kind: 'bonus', ref: 'test', ts: now });
+    const results = await Promise.all([game.buy(pid, tee.key), game.buy(pid, tee.key)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(await game.balance(pid)).toBe(500);
+  });
+
+  it('a double tap on Start reserves a life mission only once', async () => {
+    const pid = await onboard(() => true);
+    const states = await game.states(pid);
+    for (const id of ['g4.money', 'g4.mul2x1', 'g4.compare']) await game.db.skillStates.put({ ...states[id], status: 'presumed', profileId: pid });
+    await game.db.transactions.add({ profileId: pid, amountCents: 300000, kind: 'bonus', ref: 'test', ts: now });
+    const coupe = (await game.lifeGoals(pid)).find((g) => g.mission.id === 'car')!.tiers.find((t) => t.listing.item.id === 'car-coupe')!;
+    const [a, b] = await Promise.all([game.startLifeMission(pid, 'car', coupe.listing.key), game.startLifeMission(pid, 'car', coupe.listing.key)]);
+    expect(a.id).toBe(b.id);
+    expect(await game.balance(pid)).toBe(300000 - coupe.priceCents);
+  });
+
+  it('an unfinished parent re-run is stopped when a shift starts, restoring the old placement', async () => {
+    const pid = await onboard(() => true);
+    const before = await game.profile(pid);
+    expect(before.placementPhase).toBe('inShift');
+    await game.startPlacementSitting(pid, 'rerun');
+    expect((await game.profile(pid)).placementPhase).toBe('rerun');
+    expect(await game.activeRun(pid)).toBeUndefined();
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    const run = await game.startShift(pid, c.career.id);
+    const after = await game.profile(pid);
+    expect(after.placementPhase).toBe('inShift');
+    expect(run.items.some((i) => i.slot === 'placement')).toBe(true);
+    expect(await game.activePlacementRun(pid)).toBeUndefined();
+  });
+});

@@ -20,6 +20,8 @@ export interface Profile {
   packVersion: string;
   placement?: PlacementState;
   placementPhase: 'none' | 'round1' | 'inShift' | 'rerun' | 'done';
+  /** Saved before a parent re-run so stopping the re-run restores the old placement. */
+  beforeRerun?: { placement?: PlacementState; placementPhase: Profile['placementPhase'] };
   probes: SkillId[];
   shiftCount: number;
   maxSeenTime: number;
@@ -73,6 +75,7 @@ export interface ShiftRow {
   profileId: string;
   sessionId?: string;
   kind: RunKind;
+  placementMode?: 'round1' | 'rerun';
   careerId?: string;
   missionId?: string; // career or life mission id
   tierKey?: string; // life mission: listing key being bought

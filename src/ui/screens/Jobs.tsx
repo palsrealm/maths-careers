@@ -11,7 +11,7 @@ export function Jobs() {
   const sorted = [...data.board].sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || Number(b.suggested) - Number(a.suggested));
 
   const start = async (careerId: string) => {
-    if (data.active && data.active.kind !== 'placement' && data.active.careerId !== careerId) {
+    if (data.active && data.active.careerId !== careerId) {
       notify('Finish your current shift first.');
       go({ name: 'run', runId: data.active.id });
       return;

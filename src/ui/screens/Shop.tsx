@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
@@ -5,6 +6,7 @@ import { useAsync } from '../hooks';
 export function Shop() {
   const { profileId, notify, refresh } = useApp();
   const pid = profileId!;
+  const inFlight = useRef(false);
   const { data } = useAsync(async () => {
     const shop = await game.shop(pid);
     const prices = Object.fromEntries(await Promise.all(shop.listings.map(async (l) => [l.key, await game.priceFor(pid, l.key)] as const)));
@@ -15,9 +17,15 @@ export function Shop() {
   const wish = data.listings.filter((l) => l.item.kind === 'wishlist');
 
   const buy = async (key: string, name: string) => {
-    const r = await game.buy(pid, key);
-    notify(r.ok ? `You bought ${name}!` : r.reason ?? 'Could not buy');
-    refresh();
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const r = await game.buy(pid, key);
+      notify(r.ok ? `You bought ${name}!` : r.reason ?? 'Could not buy');
+    } finally {
+      inFlight.current = false;
+      refresh();
+    }
   };
 
   const card = (l: (typeof data.listings)[number]) => {
@@ -74,20 +82,25 @@ export function Shop() {
 export function Goals() {
   const { profileId, go, notify, refresh } = useApp();
   const pid = profileId!;
+  const starting = useRef(false);
   const { data } = useAsync(async () => ({ goals: await game.lifeGoals(pid), balance: await game.balance(pid), active: await game.activeRun(pid) }), [pid]);
   if (!data) return null;
   const start = async (missionId: string, key?: string) => {
-    if (data.active && data.active.kind !== 'placement') {
+    if (starting.current) return;
+    if (data.active) {
       notify('Finish what you started first.');
       go({ name: 'run', runId: data.active.id });
       return;
     }
+    starting.current = true;
     try {
       const run = await game.startLifeMission(pid, missionId, key);
       refresh();
       go({ name: 'run', runId: run.id });
     } catch (e) {
       notify((e as Error).message);
+    } finally {
+      starting.current = false;
     }
   };
   return (

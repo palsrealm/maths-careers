@@ -27,7 +27,7 @@ export function App() {
           const active = await game.activeRun(p.id);
           go(active && active.kind !== 'placement' ? { name: 'run', runId: active.id } : { name: 'home' });
         } else if (p) {
-          const active = await game.activeRun(p.id);
+          const active = await game.activePlacementRun(p.id);
           go(active ? { name: 'run', runId: active.id } : { name: 'onboarding' });
         } else go({ name: 'profiles' });
       }
