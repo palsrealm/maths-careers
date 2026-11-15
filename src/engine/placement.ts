@@ -23,7 +23,7 @@ export interface PlacementState {
   chains: ChainState[];
   tested: Record<SkillId, 'pass' | 'fail'>;
   marks: Record<SkillId, 'presumed' | 'learning'>;
-  pending?: { skillId: SkillId; first: boolean };
+  pending?: { skillId: SkillId; answers: boolean[]; weak: boolean };
   wrongStreak: Record<string, number>;
   stoppedStrands: string[];
   done: boolean;
@@ -42,7 +42,8 @@ function strandsFor(mode: PlacementMode, pack: TopicPack): string[] {
   const all = [...new Set(pack.skills.filter((s) => s.grade === 4).map((s) => s.strand))];
   if (mode === 'rerun') return all;
   if (mode === 'round1') return all.filter((s) => pack.roundOneStrands.includes(s));
-  return all.filter((s) => !pack.roundOneStrands.includes(s));
+  // In-shift placement covers every strand; skills round 1 already classified are skipped.
+  return all;
 }
 
 export function startPlacement(mode: PlacementMode, ctx: PlacementContext, prev?: PlacementState): PlacementState {
@@ -55,10 +56,10 @@ export function startPlacement(mode: PlacementMode, ctx: PlacementContext, prev?
     itemsUsed: mode === 'rerun' ? 0 : prev?.itemsUsed ?? 0,
     sittingUsed: 0,
     chains,
-    tested: {},
-    marks: {},
+    tested: mode === 'inShift' && prev ? { ...prev.tested } : {},
+    marks: mode === 'inShift' && prev ? { ...prev.marks } : {},
     wrongStreak: {},
-    stoppedStrands: [],
+    stoppedStrands: mode === 'inShift' && prev ? [...prev.stoppedStrands] : [],
     done: chains.length === 0,
   };
 }
@@ -75,18 +76,15 @@ function budgetLeft(st: PlacementState): boolean {
 
 /** Narrow a chain's window past nodes that are already classified. */
 function settle(chain: ChainState, st: PlacementState) {
-  let moved = true;
-  while (moved && chain.lo <= chain.hi) {
-    moved = false;
+  while (chain.lo <= chain.hi) {
+    const mid = chain.skills[Math.floor((chain.lo + chain.hi) / 2)];
     const lo = chain.skills[chain.lo];
     const hi = chain.skills[chain.hi];
-    if (st.marks[lo] === 'presumed') {
-      chain.lo++;
-      moved = true;
-    } else if (hi !== undefined && st.marks[hi] === 'learning') {
-      chain.hi--;
-      moved = true;
-    }
+    if (st.marks[lo] === 'presumed') chain.lo++;
+    else if (st.marks[hi] === 'learning') chain.hi--;
+    else if (st.marks[mid] === 'presumed') chain.lo = Math.floor((chain.lo + chain.hi) / 2) + 1;
+    else if (st.marks[mid] === 'learning') chain.hi = Math.floor((chain.lo + chain.hi) / 2) - 1;
+    else break;
   }
 }
 
@@ -110,8 +108,7 @@ export function nextPlacementSkill(st: PlacementState, ctx: PlacementContext): S
     if (c) return p;
   }
   const c = open[0];
-  const mid = Math.floor((c.lo + c.hi) / 2);
-  return c.skills[mid];
+  return c.skills[Math.floor((c.lo + c.hi) / 2)];
 }
 
 export interface PlacementAnswer {
@@ -155,6 +152,19 @@ function inStrandDescendants(ctx: PlacementContext, id: SkillId): number {
   }).length;
 }
 
+/** Items left in this sitting beyond one per still-unclassified skill in scope. */
+function surplus(st: PlacementState): number {
+  const cap = st.mode === 'rerun' ? PLACEMENT_LIMITS.total - st.sittingUsed : Math.min(sittingCap(st) - st.sittingUsed, PLACEMENT_LIMITS.total - st.itemsUsed);
+  const unclassified = new Set(st.chains.filter((c) => !st.stoppedStrands.includes(c.strand)).flatMap((c) => c.skills).filter((id) => !st.marks[id])).size;
+  return cap - unclassified;
+}
+
+/**
+ * Each tested skill gets 1–3 items. A clear first answer stands unless there is spare budget
+ * to confirm it. Two answers that agree decide; if they disagree, a third decides when the
+ * budget allows, otherwise the result is set one skill lower. A correct multiple-choice or a
+ * slow fact answer is never enough on its own.
+ */
 export function answerPlacement(prev: PlacementState, ctx: PlacementContext, ans: PlacementAnswer): PlacementState {
   const st: PlacementState = structuredClone(prev);
   st.itemsUsed++;
@@ -162,29 +172,28 @@ export function answerPlacement(prev: PlacementState, ctx: PlacementContext, ans
   const skill = ctx.graph.byId.get(ans.skillId)!;
   const timed = !!skill.fluencyThresholdMs;
   const choice = ans.inputMode === 'choice';
+  const ok = ans.correct && !(timed && ans.slow);
+  const weak = ans.correct && (choice || (timed && ans.slow));
 
-  if (st.pending && st.pending.skillId === ans.skillId) {
-    // Second item decides. Choice and slow-fact skills need both right; a wrong first answer
-    // on a skill with many dependants is forgiven if the second is right (a slip).
-    const firstCorrect = st.pending.first;
-    st.pending = undefined;
-    const pass = firstCorrect ? ans.correct && !(timed && ans.slow) : ans.correct && !choice;
-    if (pass) markPass(st, ctx, ans.skillId);
-    else markFail(st, ctx, ans.skillId);
+  const answers = st.pending && st.pending.skillId === ans.skillId ? [...st.pending.answers, ok] : [ok];
+  const weakFirst = st.pending && st.pending.skillId === ans.skillId ? st.pending.weak : weak;
+  st.pending = undefined;
+  const room = budgetLeft(st);
+  let verdict: boolean | null = null;
+  if (answers.length === 1) {
+    if (room && (weak || surplus(st) > 0 || (!ok && inStrandDescendants(ctx, ans.skillId) > 2))) verdict = null;
+    else verdict = ok && !weak;
+  } else if (answers.length === 2) {
+    if (answers[0] === answers[1] && !(weakFirst && !answers[1])) verdict = answers[0] || (weakFirst && answers[1]);
+    else if (room && surplus(st) >= 0) verdict = null;
+    else verdict = false;
   } else {
-    const needSecond =
-      (ans.correct && choice) ||
-      (ans.correct && timed && ans.slow) ||
-      (!ans.correct && inStrandDescendants(ctx, ans.skillId) > 2);
-    if (needSecond && budgetLeft(st)) {
-      st.pending = { skillId: ans.skillId, first: ans.correct };
-    } else if (ans.correct && !(timed && ans.slow) && !choice) {
-      markPass(st, ctx, ans.skillId);
-    } else {
-      // No room for a second item: an ambiguous result is set one skill lower.
-      markFail(st, ctx, ans.skillId);
-    }
+    verdict = answers.filter(Boolean).length >= 2;
   }
+  if (weakFirst && answers.length === 2 && answers[1]) verdict = true;
+  if (verdict === null) st.pending = { skillId: ans.skillId, answers, weak: weakFirst };
+  else if (verdict) markPass(st, ctx, ans.skillId);
+  else markFail(st, ctx, ans.skillId);
   for (const c of st.chains) settle(c, st);
   if (!st.pending && st.chains.every((c) => !chainOpen(c, st))) st.done = true;
   return st;
