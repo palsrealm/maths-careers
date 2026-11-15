@@ -6,7 +6,7 @@ export function Home() {
   const { profileId, go } = useApp();
   const pid = profileId!;
   const { data } = useAsync(async () => {
-    const [profile, inventory, badges, balance, active, punctual, lock] = await Promise.all([
+    const [profile, inventory, badges, balance, active, punctual, lock, tx] = await Promise.all([
       game.profile(pid),
       game.inventory(pid),
       game.badges(pid),
@@ -14,8 +14,9 @@ export function Home() {
       game.activeRun(pid),
       game.isPunctual(pid),
       game.db.priceLocks.get(pid),
+      game.transactions(pid),
     ]);
-    return { profile, inventory, badges, balance, active, punctual, lock };
+    return { profile, inventory, badges, balance, active, punctual, lock, tx };
   }, [pid]);
   if (!data) return null;
   const items = data.inventory.map((i) => game.pack.shopItems.find((s) => s.id === i.itemId)).filter(Boolean);
@@ -59,6 +60,23 @@ export function Home() {
           <h3>🎯 Saving for: {goalItem.emoji} {goalItem.name}</h3>
           <div className="progress"><div style={{ width: `${Math.min(100, (data.balance / data.lock.lockedPriceCents) * 100)}%` }} /></div>
           <p className="small muted">{formatMoney(data.balance)} of {formatMoney(data.lock.lockedPriceCents)}</p>
+        </div>
+      )}
+
+      {data.profile.savingsTracker && (
+        <div className="card">
+          <h3>🧾 Savings tracker</h3>
+          <table className="data">
+            <tbody>
+              {data.tx.filter((t) => t.amountCents !== 0).slice(0, 8).map((t) => (
+                <tr key={t.id}>
+                  <td className="small">{new Date(t.ts).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}</td>
+                  <td>{{ shift: 'Shift pay', mission: 'Mission pay', bonus: 'Bonus', purchase: 'Bought', reserve: 'Set aside for a goal', release: 'Money back' }[t.kind]}</td>
+                  <td style={{ textAlign: 'right', color: t.amountCents > 0 ? 'var(--good)' : 'var(--ink-2)' }}>{t.amountCents > 0 ? '+' : ''}{formatMoney(t.amountCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

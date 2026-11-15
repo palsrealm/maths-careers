@@ -127,7 +127,7 @@ export function RunScreen({ runId }: { runId: string }) {
           {isPlacement || cur.slot === 'placement' ? (
             <strong>Thanks! Next one…</strong>
           ) : feedback.correct ? (
-            <strong>✔ Nice work!</strong>
+            <strong>{cur.isRetry ? '✔ Fixed it!' : '✔ Nice work!'}</strong>
           ) : (
             <>
               <strong>Not quite. The answer is {formatAnswer(feedback.correctAnswer, cur.item.choices)}.</strong>
@@ -200,6 +200,9 @@ function Completion({ run, result, onHome, onJobs }: { run: ShiftRow; result: Co
         <div className="card payslip" data-testid="payslip">
           <h2>🧾 Payslip</h2>
           <p className="muted">{career?.emoji} {run.kind === 'shift' ? career?.ranks[run.rankIndex].name : 'Mission'} · {p.firstTryCorrect} of {p.firstTryTotal} right first try</p>
+          {run.items.some((i) => i.isRetry && i.answered?.correct) && (
+            <p className="small">{'✔'.repeat(run.items.filter((i) => i.isRetry && i.answered?.correct).length)} Fixed it! You got {run.items.filter((i) => i.isRetry && i.answered?.correct).length === 1 ? 'a second try' : 'second tries'} right.</p>
+          )}
           <div className="line"><span>{p.reviewRate ? 'Review rate (you’ve mastered this job!)' : 'Base wage'}</span><span>{formatMoney(p.baseCents)}</span></div>
           {p.accuracyBonusCents > 0 && <div className="line"><span>Accuracy bonus</span><span>+{formatMoney(p.accuracyBonusCents)}</span></div>}
           {p.punctualBonusCents > 0 && <div className="line"><span>Punctual bonus ⏰</span><span>+{formatMoney(p.punctualBonusCents)}</span></div>}
