@@ -464,11 +464,11 @@ export class Game {
         const fresh = this.dress(this.makeItem(skill.id, cur.item.difficulty, states, profileId, `${run.id}m${run.items.length}`), career, run.rankIndex, p.interests);
         run.items.splice(run.position + 1, 0, { slot: cur.slot, item: fresh, isRetry: true, intro: cur.intro });
         requeued = true;
-      } else if (run.kind === 'shift' && !run.requeued.includes(skill.id) && !cur.isRetry) {
+      } else if (run.kind === 'shift' && cur.slot !== 'placement' && !run.requeued.includes(skill.id) && !cur.isRetry) {
         const rng = makeRng(hashString(run.id + run.position));
         const at = Math.min(run.items.length, run.position + rng.int(3, 5));
         const fresh = this.dress(this.makeItem(skill.id, cur.item.difficulty, states, profileId, `${run.id}q${run.position}`), career, run.rankIndex, p.interests);
-        run.items.splice(at, 0, { slot: cur.slot === 'placement' ? 'review' : cur.slot, item: fresh, isRetry: true });
+        run.items.splice(at, 0, { slot: cur.slot === 'probe' ? 'frontier' : cur.slot, item: fresh, isRetry: true });
         run.requeued.push(skill.id);
         requeued = true;
       }

@@ -237,3 +237,25 @@ describe('task templates', () => {
     }
   });
 });
+
+describe('in-shift placement', () => {
+  it('serves placement items in shifts until every skill is placed, never requeues them', async () => {
+    const pid = await onboard(() => true);
+    const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
+    for (let s = 0; s < 12; s++) {
+      let run = await game.startShift(pid, c.career.id);
+      while (run.position < run.items.length) {
+        const it = run.items[run.position];
+        const r = await game.answer(run.id, it.slot === 'placement' ? wrong(it.item!) : right(it.item!), 2000);
+        if (it.slot === 'placement') expect(r.requeued).toBe(false);
+        run = await game.run(run.id);
+      }
+      await game.complete(run.id);
+      now += DAY_MS;
+    }
+    const p = await game.profile(pid);
+    expect(p.placementPhase).toBe('done');
+    const states = await game.states(pid);
+    expect(Object.values(states).filter((s) => s.status === 'unseen')).toHaveLength(0);
+  });
+});
