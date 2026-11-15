@@ -60,7 +60,7 @@ function TopBar() {
   return (
     <div className="topbar">
       <button className="btn" onClick={() => go({ name: 'home' })} aria-label="Home" data-testid="home">🏠</button>
-      <div className="title">Maths Careers</div>
+      <div className="title"><span className="logo">🏙️</span> <span className="grad">Maths Careers</span></div>
       <span className="wallet" data-testid="wallet">{data ? formatMoney(data.balance) : '…'}</span>
       <button className="btn ghost" onClick={() => go({ name: 'profiles' })} aria-label="Switch player">{data?.profile.avatar ?? '🙂'}</button>
       <button className="btn ghost small" onClick={() => go({ name: 'parent' })} aria-label="Parents">⚙️</button>

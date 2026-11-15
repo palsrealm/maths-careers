@@ -138,16 +138,16 @@ function Pad({ item, disabled, onSubmit }: Props) {
           k === '' ? (
             <span key={i} />
           ) : k === 'back' ? (
-            <button key={i} className="btn" onClick={() => press('back')} aria-label="Backspace" disabled={disabled}>⌫</button>
+            <button key={i} className="btn key-fn" onClick={() => press('back')} aria-label="Backspace" disabled={disabled}>⌫</button>
           ) : k === 'switch' ? (
-            <button key={i} className="btn" onClick={() => setActive((x) => 1 - x)} disabled={disabled} aria-label="Next box">
+            <button key={i} className="btn key-fn" onClick={() => setActive((x) => 1 - x)} disabled={disabled} aria-label="Next box">
               {item.inputMode === 'quotientRemainder' ? 'R' : '⇅'}
             </button>
           ) : (
             <button key={i} className={`btn ${k === '0' ? 'wide' : ''}`} onClick={() => press(k)} disabled={disabled} data-testid={`key-${k}`}>{k}</button>
           ),
         )}
-        <button className="btn primary wide" onClick={submit} disabled={disabled || !build()} data-testid="submit">Submit</button>
+        <button className="btn good wide" onClick={submit} disabled={disabled || !build()} data-testid="submit">✔ Submit</button>
       </div>
     </div>
   );

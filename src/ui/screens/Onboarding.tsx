@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
+import { hueVar } from '../components/Fun';
 
 const AVATARS = ['🧑🏻', '🧑🏽', '🧑🏿', '👩🏻', '👩🏽', '👩🏿', '👨🏻', '👨🏽', '👨🏿', '🧑🏼‍🦰', '👩🏼‍🦱', '🧑🏾‍🦱'];
 
@@ -11,15 +12,15 @@ export function ProfilesScreen() {
   return (
     <div className="stack" style={{ maxWidth: 560, margin: '40px auto', width: '100%' }}>
       <div className="center">
-        <div className="big-emoji">🏙️</div>
-        <h1>Maths Careers</h1>
+        <div className="big-emoji float" style={{ fontSize: '5rem' }}>🏙️</div>
+        <h1 style={{ fontSize: '2.6rem' }}>Maths Careers</h1>
         <p className="muted">Find a job in Toronto. Earn money. Build your life.</p>
       </div>
       {profiles.map((p) => (
         <button
           key={p.id}
-          className="btn block"
-          style={{ justifyContent: 'flex-start', fontSize: '1.2rem' }}
+          className="btn block big"
+          style={{ justifyContent: 'flex-start', fontSize: '1.3rem' }}
           onClick={() => {
             setProfile(p.id);
             go(p.onboarded ? { name: 'home' } : { name: 'onboarding' });
@@ -29,14 +30,14 @@ export function ProfilesScreen() {
         </button>
       ))}
       <button
-        className="btn primary block"
+        className="btn primary block big"
         onClick={() => {
           setProfile(null);
           go({ name: 'onboarding' });
         }}
         data-testid="new-player"
       >
-        {profiles.length ? 'New player' : 'Start'}
+        {profiles.length ? '✨ New player' : '🚀 Start'}
       </button>
       <button className="btn ghost small" onClick={() => go({ name: 'parent' })}>Parents</button>
     </div>
@@ -58,13 +59,13 @@ export function Onboarding() {
   if (step === 'story') {
     const p = story.panels[panel];
     return (
-      <div className="card center stack" style={{ maxWidth: 560, margin: '40px auto', width: '100%' }}>
-        <div className="big-emoji" style={{ fontSize: '4.5rem' }}>{p.emoji}</div>
+      <div className="card hued hero stack" style={{ ...hueVar(['--c3', '--c4', '--c2', '--c6', '--c1'][panel % 5]), maxWidth: 560, margin: '40px auto', width: '100%' }}>
+        <div key={panel} className="big-emoji float" style={{ fontSize: '5rem' }}>{p.emoji}</div>
         <h1>{p.title}</h1>
         <p>{p.text}</p>
         <div className="row" style={{ justifyContent: 'center' }}>
           <button className="btn ghost" onClick={() => setStep('character')}>Skip</button>
-          <button className="btn primary" onClick={() => (panel + 1 < story.panels.length ? setPanel(panel + 1) : setStep('character'))} data-testid="story-next">
+          <button className="btn primary big" onClick={() => (panel + 1 < story.panels.length ? setPanel(panel + 1) : setStep('character'))} data-testid="story-next">
             {panel + 1 < story.panels.length ? 'Next' : 'Let’s go'}
           </button>
         </div>
@@ -75,7 +76,7 @@ export function Onboarding() {
 
   if (step === 'character') {
     return (
-      <div className="card stack" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
+      <div className="card hued stack" style={{ ...hueVar('--c4'), maxWidth: 560, margin: '24px auto', width: '100%' }}>
         <h1>Create your character</h1>
         <label className="stack">
           <span>Your name</span>
@@ -87,7 +88,7 @@ export function Onboarding() {
           ))}
         </div>
         <button
-          className="btn primary"
+          className="btn primary big"
           disabled={!name.trim()}
           onClick={async () => {
             const p = await game.createProfile(name.trim(), avatar);
@@ -110,12 +111,12 @@ export function Onboarding() {
       setAnswers({ ...answers, [question.id]: next });
     };
     return (
-      <div className="card stack" style={{ maxWidth: 640, margin: '24px auto', width: '100%' }}>
-        <div className="row">
-          <span className="big-emoji">{story.guideEmoji}</span>
-          <div>
+      <div className="card hued stack" style={{ ...hueVar('--c2'), maxWidth: 640, margin: '24px auto', width: '100%' }}>
+        <div className="guide-row">
+          <span className="big-emoji float">{story.guideEmoji}</span>
+          <div className="speech">
             <strong>{story.guideName}, career guide</strong>
-            <p className="muted small" style={{ margin: 0 }}>{q === 0 ? 'Welcome to the Toronto Career Centre! First, tell me about you.' : 'Great. Next one!'}</p>
+            <p className="small" style={{ margin: 0 }}>{q === 0 ? 'Welcome to the Toronto Career Centre! First, tell me about you.' : 'Great. Next one!'}</p>
           </div>
         </div>
         <h2>{question.question}</h2>
@@ -128,7 +129,7 @@ export function Onboarding() {
           ))}
         </div>
         <button
-          className="btn primary"
+          className="btn primary big"
           disabled={picked.length === 0}
           data-testid="interest-next"
           onClick={async () => {
@@ -146,12 +147,12 @@ export function Onboarding() {
   }
 
   return (
-    <div className="card center stack" style={{ maxWidth: 560, margin: '40px auto', width: '100%' }}>
-      <div className="big-emoji">{story.guideEmoji}</div>
+    <div className="card hued hero stack" style={{ ...hueVar('--c2'), maxWidth: 560, margin: '40px auto', width: '100%' }}>
+      <div className="big-emoji float" style={{ fontSize: '4.5rem' }}>{story.guideEmoji}</div>
       <h2>Now a few maths questions</h2>
       <p>{story.guideName}: “Employers want to know what you can already do. Answer what you can. It takes about 5 minutes, and there’s no timer.”</p>
       <button
-        className="btn primary"
+        className="btn primary big"
         data-testid="start-placement"
         onClick={async () => {
           const run = await game.startPlacementSitting(profileId!, 'round1');
@@ -159,7 +160,7 @@ export function Onboarding() {
           go({ name: 'run', runId: run.id });
         }}
       >
-        I’m ready
+        I’m ready! 🙌
       </button>
     </div>
   );

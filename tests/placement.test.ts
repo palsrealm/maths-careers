@@ -66,8 +66,7 @@ describe('placement with simulated learners (10.2)', () => {
     expect(maxRound1).toBeLessThanOrEqual(PLACEMENT_LIMITS.roundOne);
     expect(maxTotal).toBeLessThanOrEqual(PLACEMENT_LIMITS.total);
     expect(unplaced).toBe(0);
-    // PRD target is 90% of runs. Under the 30-item cap the engine reaches ~85%; a 40-item cap
-    // reaches ~92%. Open question for the PRD owner; this guards against regressions meanwhile.
+    // PRD 10.2 (decision 63): 85%+ of statuses right in 85% of runs under the 30-item cap.
     expect(good / 1000).toBeGreaterThanOrEqual(0.84);
   });
 

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
+import { hueStyle } from '../components/Fun';
 
 export function Jobs() {
   const { profileId, go, notify } = useApp();
@@ -34,30 +35,31 @@ export function Jobs() {
       <p className="muted">Pick a job for a 15-task shift. Switch jobs any time for easier or harder work.</p>
       <div className="grid">
         {sorted.map((v) => (
-          <div key={v.career.id} className="card stack" style={{ opacity: v.unlocked ? 1 : 0.85 }} data-testid={`career-${v.career.id}`}>
-            <div className="row">
-              <span className="big-emoji">{v.career.emoji}</span>
+          <div key={v.career.id} className="card hued stack" style={{ ...hueStyle(v.career.id), opacity: v.unlocked ? 1 : 0.8 }} data-testid={`career-${v.career.id}`}>
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <span className="emoji-badge">{v.career.emoji}</span>
               <div>
                 <h3 style={{ margin: 0 }}>{v.career.name}</h3>
                 <div className="small muted">{v.career.blurb}</div>
               </div>
             </div>
             <div className="row">
-              {v.unlocked ? <span className="pill good">{v.career.ranks[v.rank].name}</span> : <span className="pill">🔒 Locked</span>}
+              {v.unlocked ? <span className="pill hue">{v.career.ranks[v.rank].name}</span> : <span className="pill">🔒 Locked</span>}
               {v.suggested && <span className="pill accent">⭐ Suggested for you</span>}
               {v.reviewRate && <span className="pill">Mastered: review pay</span>}
             </div>
-            <table className="data">
-              <tbody>
-                {v.career.ranks.map((r, i) => (
-                  <tr key={r.name} style={{ fontWeight: i === v.rank ? 800 : 400 }}>
-                    <td>{i === v.rank ? '▶ ' : ''}{r.name.split(' ')[0]}</td>
-                    <td>{formatMoney(pay[i])}/shift</td>
-                    <td className="muted small">{r.flavour}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="ladder">
+              {v.career.ranks.map((r, i) => (
+                <div key={r.name} className={`rung ${v.unlocked && i === v.rank ? 'now' : v.unlocked && i < v.rank ? 'done' : ''}`}>
+                  <span>{v.unlocked && i < v.rank ? '✔' : v.unlocked && i === v.rank ? '★' : '☆'}</span>
+                  <div>
+                    <div>{r.name.split(' ')[0]}</div>
+                    <div className="flavour">{r.flavour}</div>
+                  </div>
+                  <span className="pay">{formatMoney(pay[i])}</span>
+                </div>
+              ))}
+            </div>
             {!v.unlocked && (
               <div className="stack">
                 {v.checklist.map((c) => (
@@ -80,7 +82,7 @@ export function Jobs() {
               </div>
             )}
             {v.unlocked && (
-              <button className="btn primary" onClick={() => start(v.career.id)} data-testid={`work-${v.career.id}`}>
+              <button className="btn hue big" onClick={() => start(v.career.id)} data-testid={`work-${v.career.id}`}>
                 {data.active?.careerId === v.career.id ? 'Continue shift' : 'Start a shift'}
               </button>
             )}
@@ -109,9 +111,9 @@ export function Jobs() {
           </div>
         ))}
         {game.pack.capstones.map((c) => (
-          <div key={c.id} className="card stack" style={{ opacity: 0.8 }}>
-            <div className="row">
-              <span className="big-emoji">{c.emoji}</span>
+          <div key={c.id} className="card stack" style={{ opacity: 0.8, borderStyle: 'dashed' }}>
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <span className="emoji-badge">{c.emoji}</span>
               <div>
                 <h3 style={{ margin: 0 }}>{c.name}</h3>
                 <div className="small muted">{c.blurb}</div>

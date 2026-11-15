@@ -1,6 +1,7 @@
 import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
+import { hueVar } from '../components/Fun';
 
 export function Home() {
   const { profileId, go } = useApp();
@@ -27,16 +28,16 @@ export function Home() {
 
   return (
     <div className="stack">
-      <div className="row">
-        <span style={{ fontSize: '2.4rem' }}>{data.profile.avatar}</span>
+      <div className="greeting">
+        <span className="avatar">{data.profile.avatar}</span>
         <div>
-          <h1 style={{ margin: 0 }}>Hi, {data.profile.name}!</h1>
-          <div className="muted small">{data.punctual ? '⏰ Punctual this week: +5% pay on every shift' : 'Work 4 days this week to be Punctual next week'}</div>
+          <h1 style={{ margin: 0 }}>Hi, {data.profile.name}! 👋</h1>
+          <span className={`pill ${data.punctual ? 'good' : 'accent'}`}>{data.punctual ? '⏰ Punctual this week: +5% pay on every shift' : '⏰ Work 4 days this week to be Punctual'}</span>
         </div>
       </div>
 
       {data.active && data.active.kind !== 'placement' && (
-        <button className="btn accent block" onClick={() => go({ name: 'run', runId: data.active!.id })} data-testid="resume">
+        <button className="btn accent block big" onClick={() => go({ name: 'run', runId: data.active!.id })} data-testid="resume">
           ▶ Continue your {data.active.kind === 'shift' ? 'shift' : 'mission'} ({data.active.position} / {data.active.items.length})
         </button>
       )}
@@ -49,22 +50,22 @@ export function Home() {
       </div>
       <p className="small muted" style={{ marginTop: -8 }}>{home ? `Home: ${home.name}` : 'You’re staying at a hostel for now. Rent an apartment from Life goals.'}</p>
 
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
-        <button className="btn tile primary" onClick={() => go({ name: 'jobs' })} data-testid="go-jobs"><span className="big-emoji">💼</span>Job board</button>
-        <button className="btn tile" onClick={() => go({ name: 'shop' })} data-testid="go-shop"><span className="big-emoji">🛍️</span>Shop</button>
-        <button className="btn tile" onClick={() => go({ name: 'goals' })} data-testid="go-goals"><span className="big-emoji">🎯</span>Life goals</button>
+      <div className="tiles">
+        <button className="btn tile" style={hueVar('--c3')} onClick={() => go({ name: 'jobs' })} data-testid="go-jobs"><span className="big-emoji">💼</span>Job board</button>
+        <button className="btn tile" style={hueVar('--c4')} onClick={() => go({ name: 'shop' })} data-testid="go-shop"><span className="big-emoji">🛍️</span>Shop</button>
+        <button className="btn tile" style={hueVar('--c2')} onClick={() => go({ name: 'goals' })} data-testid="go-goals"><span className="big-emoji">🎯</span>Life goals</button>
       </div>
 
       {goalItem && data.lock && (
-        <div className="card">
+        <div className="card sunny">
           <h3>🎯 Saving for: {goalItem.emoji} {goalItem.name}</h3>
-          <div className="progress"><div style={{ width: `${Math.min(100, (data.balance / data.lock.lockedPriceCents) * 100)}%` }} /></div>
+          <div className="progress gold"><div style={{ width: `${Math.min(100, (data.balance / data.lock.lockedPriceCents) * 100)}%` }} /></div>
           <p className="small muted">{formatMoney(data.balance)} of {formatMoney(data.lock.lockedPriceCents)}</p>
         </div>
       )}
 
       {data.profile.savingsTracker && (
-        <div className="card">
+        <div className="card hued" style={hueVar('--c5')}>
           <h3>🧾 Savings tracker</h3>
           <table className="data">
             <tbody>
@@ -80,7 +81,7 @@ export function Home() {
         </div>
       )}
 
-      <div className="card">
+      <div className="card hued" style={hueVar('--c6')}>
         <h3>🏅 Badge wall</h3>
         {data.badges.length === 0 ? (
           <p className="muted">Finish shifts to earn promotions and awards.</p>

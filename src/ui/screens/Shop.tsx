@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { formatMoney } from '../../engine/answers';
 import { game, useApp } from '../store';
 import { useAsync } from '../hooks';
+import { hueVar } from '../components/Fun';
 
 export function Shop() {
   const { profileId, notify, refresh } = useApp();
@@ -34,9 +35,9 @@ export function Shop() {
     const owned = data.owned.includes(l.key);
     const short = price - data.balance;
     return (
-      <div key={l.key} className="card stack" data-testid={`item-${l.item.id}`}>
-        <div className="row">
-          <span className="big-emoji">{l.item.emoji}</span>
+      <div key={l.key} className="card hued stack" style={hueVar(l.item.kind === 'wishlist' ? '--c4' : '--c6')} data-testid={`item-${l.item.id}`}>
+        <div className="row" style={{ flexWrap: 'nowrap' }}>
+          <span className="emoji-badge">{l.item.emoji}</span>
           <div>
             <strong>{l.name}</strong>
             <div className="row" style={{ gap: 6 }}>
@@ -48,7 +49,7 @@ export function Shop() {
           </div>
         </div>
         <div className="row">
-          <button className="btn primary" disabled={short > 0} onClick={() => buy(l.key, l.name)}>Buy</button>
+          <button className="btn good" disabled={short > 0} onClick={() => buy(l.key, l.name)}>🛒 Buy</button>
           {l.item.kind === 'wishlist' && !locked && short > 0 && (
             <button
               className="btn"
@@ -71,9 +72,9 @@ export function Shop() {
     <div className="stack">
       <h1>🛍️ Shop</h1>
       <p className="muted">Treats are quick rewards. Wishlist items take a few days of saving. Set one as your savings goal to lock its price.</p>
-      <h2>Wishlist</h2>
+      <h2>💖 Wishlist</h2>
       <div className="grid">{wish.map(card)}</div>
-      <h2>Treats</h2>
+      <h2>🍭 Treats</h2>
       <div className="grid">{treats.map(card)}</div>
     </div>
   );
@@ -111,9 +112,9 @@ export function Goals() {
         {data.goals.map((g) => {
           const skillsReady = g.skills.every((s) => s.met);
           return (
-            <div key={g.mission.id} className="card stack" data-testid={`goal-${g.mission.id}`}>
-              <div className="row">
-                <span className="big-emoji">{g.mission.emoji}</span>
+            <div key={g.mission.id} className="card hued stack" style={hueVar('--c2')} data-testid={`goal-${g.mission.id}`}>
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
+                <span className="emoji-badge">{g.mission.emoji}</span>
                 <div>
                   <h3 style={{ margin: 0 }}>{g.mission.name}</h3>
                   <div className="small muted">{g.mission.intro}</div>
