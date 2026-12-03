@@ -91,7 +91,7 @@ export function Jobs() {
               v.missions.map((m) => (
                 <button
                   key={m.id}
-                  className="btn"
+                  className="btn mission-btn"
                   disabled={!m.available}
                   onClick={async () => {
                     if (starting.current) return;
@@ -105,8 +105,14 @@ export function Jobs() {
                   }}
                   title={m.available ? '' : 'Unlocks at Senior rank'}
                 >
-                  <Emoji e={m.emoji} /> {m.name} · {m.completed ? 'replay (review pay)' : formatMoney(m.payCents)}
-                  {!m.available && <> <Emoji e="🔒" /> Senior</>}
+                  <Emoji e={m.emoji} />
+                  <span className="mission-text">
+                    <strong>{m.name}</strong>
+                    <span className="small">
+                      {m.completed ? 'Replay (review pay)' : `Mission pay ${formatMoney(m.payCents)}`}
+                      {!m.available && <> · <Emoji e="🔒" /> at Senior</>}
+                    </span>
+                  </span>
                 </button>
               ))}
           </div>

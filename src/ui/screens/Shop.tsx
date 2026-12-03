@@ -43,7 +43,7 @@ export function Shop() {
             <strong>{l.name}</strong>
             <div className="row" style={{ gap: 6 }}>
               <span className="pill accent">{formatMoney(price)}</span>
-              {l.previousModel && <span className="pill good">Last model: now {formatMoney(l.priceCents)}</span>}
+              {l.previousModel && <span className="pill good">Older model · price dropped</span>}
               {locked && <span className="pill primary"><Emoji e="🔒" /> Price locked</span>}
               {owned && <span className="pill">Owned</span>}
             </div>
@@ -136,7 +136,7 @@ export function Goals() {
                   <div key={t.listing.key} className="row">
                     <span style={{ fontSize: '1.8rem' }}><Emoji e={t.listing.item.emoji} /></span>
                     <div style={{ flex: 1, minWidth: 140 }}>
-                      <div><strong>{t.listing.name}</strong> {t.listing.previousModel && <span className="pill good">last model</span>}</div>
+                      <div><strong>{t.listing.name}</strong> {t.listing.previousModel && <span className="pill good">older model</span>}</div>
                       <div className="small muted">
                         {formatMoney(t.priceCents)}
                         {t.locked && <> · <Emoji e="🔒" /> locked</>}

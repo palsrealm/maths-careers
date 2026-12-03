@@ -143,7 +143,7 @@ export function RunScreen({ runId }: { runId: string }) {
       )}
       {cur.intro && (
         <div className="guide-row">
-          <span className="big-emoji"><Emoji e={career?.emoji ?? '💬'} /></span>
+          <span className="big-emoji"><Emoji e={career?.emoji ?? game.pack.lifeMissions.find((m) => m.id === run.missionId)?.emoji ?? game.pack.story.guideEmoji} /></span>
           <div className="speech">{cur.intro}</div>
         </div>
       )}
@@ -151,7 +151,7 @@ export function RunScreen({ runId }: { runId: string }) {
         <div className="prompt-wrap">
           {supported && (
             <button
-              className="btn"
+              className="btn read-aloud"
               aria-label="Read aloud"
               onClick={() => {
                 readAloud.current = true;

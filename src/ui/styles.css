@@ -308,3 +308,18 @@ h1 .emj, h2 .emj, h3 .emj { width: 1.2em; height: 1.2em; }
 .topbar .btn .emj { width: 1.6em; height: 1.6em; }
 .btn.tile .big-emoji .emj { width: 1.2em; height: 1.2em; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Walkthrough fixes */
+.run > .stack:has(.pad), .run > .choices, .run > .feedback { width: 100%; max-width: 620px; margin-left: auto; margin-right: auto; }
+.card.hero, .card.celebrate[data-testid="placement-done"] { max-width: 620px; width: 100%; margin-left: auto; margin-right: auto; }
+.btn.selected:not(.tile) { padding-right: 40px; }
+.btn.selected:not(.tile)::after { top: 50%; transform: translateY(-50%); }
+.btn.read-aloud { --b: color-mix(in srgb, var(--c3) 16%, var(--surface)); --b-dark: var(--c3); flex: none; }
+.btn.mission-btn { justify-content: flex-start; text-align: left; gap: 12px; padding: 10px 14px; }
+.btn.mission-btn > .emj { width: 1.8em; height: 1.8em; flex: none; }
+.mission-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.mission-text .small { font-weight: 500; opacity: 0.85; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .btn.good { --b-ink: #08281a; }
+  :root:not([data-theme='light']) .btn.primary { --b: #7457f5; }
+}
