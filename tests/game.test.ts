@@ -87,13 +87,19 @@ describe('game flow (milestones 4–8)', () => {
     const pid = await onboard(() => true);
     const c = (await game.careerBoard(pid)).find((x) => x.unlocked)!;
     let run = await game.startShift(pid, c.career.id);
+    // Placement-slot items are never requeued (by design), so skip past any at the front.
+    while (run.items[run.position].slot === 'placement') {
+      await game.answer(run.id, right(run.items[run.position].item!), 2000);
+      run = await game.startShift(pid, c.career.id); // resumes the same shift and fills its next item
+    }
     const before = run.items.length;
-    const item = run.items[0].item!;
+    const at = run.position;
+    const item = run.items[at].item!;
     const r = await game.answer(run.id, wrong(item), 2000);
     run = await game.run(run.id);
     expect(r.requeued).toBe(true);
     expect(run.items.length).toBe(before + 1);
-    expect(run.items.some((x, i) => i > 0 && x.isRetry && x.item!.skillId === item.skillId)).toBe(true);
+    expect(run.items.some((x, i) => i > at && x.isRetry && x.item!.skillId === item.skillId)).toBe(true);
   });
 
   it('an interrupted shift resumes', async () => {
