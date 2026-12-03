@@ -2,6 +2,10 @@
 
 A browser game (installable PWA, fully offline) that teaches grade 4 maths through a career-and-life simulation set in Toronto. The spec is the PRD doc "Maths Careers — PRD (Grade 4 MVP)".
 
+**Play:** https://palsrealm.github.io/maths-careers/ — on a tablet, use "Add to Home Screen"; it then works offline. Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.
+
+Art: [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) by Microsoft, MIT licence (`public/emoji/LICENSE.txt`).
+
 ## Run
 
 ```bash
